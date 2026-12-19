@@ -1,0 +1,50 @@
+1|Urgent: verify your account now or it will be suspended.
+1|Your bank account has been locked. Send your password and OTP.
+1|Claim your prize by paying a small delivery fee today.
+1|Congratulations, you won a gift card. Click the link to claim it.
+1|Payment will fail unless you confirm your credit card details.
+1|Security alert: login to your account and enter your PIN.
+1|Your tax refund is pending. Send your bank details immediately.
+1|We detected unusual sign-in activity. Verify your account at this link.
+1|Invoice attached. Pay the invoice fee to unlock the document.
+1|Fiverr order payment is pending. Verify your account at fiverr-orders-payment.pro.
+1|Aapka account suspend ho gaya hai, abhi verify karein.
+1|Bank details bhejen warna payment fail ho jayegi.
+1|Prize claim karne ke liye credit card details bhejen.
+1|Urgent action required: apna password confirm karein.
+1|Aapko gift card mila hai, delivery fee bhej kar claim karein.
+1|Aapki tax refund pending hai, bank details send karein.
+1|OTP share karein warna account lock ho jayega.
+1|Fiverr payment pending hai, link par login karein.
+1|Your parcel is held. Pay a delivery fee to release it.
+1|Your Netflix account is suspended. Update payment now.
+1|You have a pending refund. Confirm card details to receive it.
+1|Your email will be deleted today. Verify your password.
+1|Click now to claim your reward before it expires.
+1|We are contacting you about your unpaid invoice. Pay immediately.
+1|Your mobile wallet is locked. Send OTP and PIN.
+1|Your account is at risk. Confirm your bank details.
+1|Limited time offer: claim your prize by sending card details.
+1|Dear customer, your account is blocked. Verify at the link.
+1|Payment failed. Update credit card to restore service.
+1|Your salary is pending. Send bank details to receive it.
+0|Your bank statement is ready for download in the secure portal.
+0|The invoice for your order is attached for your records.
+0|Please verify your email address using the link we sent.
+0|Your account password was changed successfully.
+0|The bank called to confirm your appointment tomorrow.
+0|Please send me your email so I can share the meeting notes.
+0|The delivery fee was included in your original order.
+0|Your prize entry is confirmed. No payment is required.
+0|The account review is complete and no action is needed.
+0|Please verify the invoice total before we submit the payment.
+0|Your credit card statement is available in the banking app.
+0|The meeting invitation has been sent to your bank account email.
+0|Your password reset request was completed.
+0|The gift card was purchased for a company reward.
+0|The tax refund notice is available in your government portal.
+0|Please send the bank details only through the secure form.
+0|Your account has a new login from your usual device.
+0|The urgent action request was cancelled by the team.
+0|Your invoice is due next month, no immediate payment needed.
+0|The parcel delivery will arrive tomorrow with no extra fee.

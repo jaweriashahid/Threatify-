@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>THREATIFY | Local Security Console</title>
+  <link rel="stylesheet" href="/font.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="ts-proof">
+    <h1 class="title ts-title">THREATIFY</h1>
+
+    <div class="scope">
+      <p class="eyebrow">Local security console</p>
+      <p>Run rule-based checks against URLs, messages, login sequences, and folders.</p>
+      <span class="status" id="serverStatus">Checking local API...</span>
+    </div>
+
+    <section class="work" id="resultPanel" aria-live="polite">
+      <div class="empty-state">
+        <span class="empty-index">READY</span>
+        <h2>Choose a check</h2>
+        <p>Run an analysis to see its score, risk level, and indicators.</p>
+      </div>
+    </section>
+
+    <section class="tools">
+      <nav class="tabs" aria-label="Analysis modules">
+        <button class="tab active" data-module="url">URL</button>
+        <button class="tab" data-module="message">Message</button>
+        <button class="tab" data-module="login">Login</button>
+        <button class="tab" data-module="usb">USB folder</button>
+      </nav>
+
+      <form id="analysisForm">
+        <label id="inputLabel" for="input">URL to analyze</label>
+        <textarea id="input" rows="8" required
+          placeholder="https://example.com"></textarea>
+        <p class="hint" id="inputHint">
+          Enter a complete URL or a host name.
+        </p>
+        <p class="privacy" id="privacyNotice" hidden>
+          With Gemini on, the text is sent to Google (the free tier may use it
+          to improve Google's products). Set THREATIFY_AI=local to keep it on
+          this PC.
+        </p>
+      </form>
+    </section>
+
+    <div class="actions">
+      <button class="ts-button" type="submit" form="analysisForm"
+        id="submitButton">Analyze URL</button>
+    </div>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
