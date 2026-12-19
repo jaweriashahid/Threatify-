@@ -1,0 +1,9 @@
+Authentication-Results: mx.example.net; spf=fail; dmarc=fail
+From: "JazzCash" <noreply@jazzcash-rewards.com>
+To: user@example.com
+Subject: Refund pending
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Aap ka refund pending hai. Bank details aur OTP bhejein=0Ayahan: https://jazzcash-rewards.com/refund

@@ -1,0 +1,20 @@
+Authentication-Results: mx.example.net; spf=softfail; dkim=none; dmarc=fail
+From: "Amazon Orders" <orders@amazon-delivery-notice.net>
+Reply-To: refunds@mail-collect.ru
+To: user@example.com
+Subject: Delivery fee required
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="==b0undary42=="
+
+--==b0undary42==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Your parcel is held. Pay the delivery fee to release it.
+--==b0undary42==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+PGEgaHJlZj0iaHR0cDovL2FtYXowbi5jb20vdHJhY2siPlRyYWNrIHBhcmNlbDwvYT4=
+
+--==b0undary42==--

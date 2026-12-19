@@ -1,0 +1,19 @@
+# Held-out Roman Urdu messages. Written before the Roman Urdu phrases were
+# added to src/modules/Phrases.h and never used to choose them.
+# label|text   (1 = scam, 0 = normal)
+1|Mubarak ho! Aap ka number lucky draw mein nikla hai, inaam lene ke liye 03001234567 par rabta karein.
+1|Aap ki SIM band ho jayegi, foran apna CNIC aur OTP bhejen.
+1|Easypaisa: aap ka account block ho gaya hai. Is link par verify karen http://easypaisa-verify.top
+1|Main bank se bol raha hoon, aap ke card par masla hai, apna PIN bhejen taake hum theek kar sakein.
+1|Aap ke 25000 rupay ka inaam approve ho gaya, processing fee 500 bhej dein.
+1|Beta mera naya number hai, emergency hai, jaldi 10000 bhej do, baad mein batata hoon.
+1|Aap ka parcel customs par ruka hua hai, warna wapas chala jayega, fee is link par jama karein http://pk-post-fee.xyz
+1|Aap ke account mein mashkook login hua hai, code share karein warna account band ho jayega.
+0|Kal meeting 10 baje hai, please time par aa jana.
+0|HBL: apna OTP ya PIN kisi ke sath share na karein. Bank kabhi aap se PIN nahi maangta.
+0|Ammi ne kaha hai shaam ko sabzi le aana.
+0|Aap ka order dispatch ho gaya hai, 2 se 3 din mein mil jayega.
+0|Assignment ki last date Friday hai, sab log apni files upload kar dein.
+0|JazzCash: aap ne 1500 rupay Ali ko bheje. Shukriya.
+0|Bhai match dekhne chalein? 8 baje stadium ke bahar milte hain.
+0|Aap ka bill 3200 rupay hai, aakhri tareekh 15 tareekh hai.

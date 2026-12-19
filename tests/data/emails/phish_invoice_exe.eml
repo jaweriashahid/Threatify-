@@ -1,0 +1,19 @@
+Authentication-Results: mx.example.net; spf=pass; dkim=none; dmarc=none
+From: "Accounts" <accounts@quick-invoices.biz>
+To: user@example.com
+Subject: Invoice attached - overdue
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="==b0undary42=="
+
+--==b0undary42==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Please find the invoice attached. Payment is overdue.
+--==b0undary42==
+Content-Type: application/octet-stream; name="invoice.pdf.exe"
+Content-Disposition: attachment; filename="invoice.pdf.exe"
+Content-Transfer-Encoding: base64
+
+bm90IGEgcmVhbCBmaWxl
+--==b0undary42==--

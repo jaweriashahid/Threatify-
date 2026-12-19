@@ -1,0 +1,8 @@
+Authentication-Results: mx.example.net; spf=pass; dkim=pass header.d=github.com; dmarc=pass
+From: "GitHub" <noreply@github.com>
+To: user@example.com
+Subject: [GitHub] A new SSH key was added
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+A new public key was added to your account. If you did this, no action is needed. https://github.com/settings/keys

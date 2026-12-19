@@ -1,0 +1,9 @@
+Authentication-Results: mx.example.net; spf=none; dkim=none; dmarc=none
+From: "Ahmed Raza (CEO)" <ceo.office.urgent@gmail-mail.co>
+Reply-To: ahmed.ceo@protonmail.com
+To: staff@example.com
+Subject: Quick favour - confidential
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Are you at your desk? I need you to buy 5 gift card vouchers for a client today. Urgent action required, keep this between us.

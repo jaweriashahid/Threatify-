@@ -2,7 +2,8 @@ const path = require("path");
 const { pipeline, env } = require("@huggingface/transformers");
 
 const root = path.resolve(__dirname, "..");
-env.localModelPath = path.join(root, "models");
+// The packaged desktop app keeps models outside the asar archive.
+env.localModelPath = process.env.THREATIFY_MODELS_DIR || path.join(root, "models");
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
 

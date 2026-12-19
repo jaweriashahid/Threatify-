@@ -1,0 +1,8 @@
+Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=meezanbnk.com; dkim=pass; dmarc=pass
+From: "Meezan Bank" <alerts@meezanbnk.com>
+To: user@example.com
+Subject: =?UTF-8?B?QWNjb3VudCBzdXNwZW5kZWQ=?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Dear customer, your account suspended. Update your payment details: https://meezanbnk.com/update

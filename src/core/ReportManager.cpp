@@ -5,6 +5,15 @@
 #include <iostream>
 #include <sstream>
 
+namespace {
+std::string lowerText(std::string value) {
+    for (size_t i = 0; i < value.size(); ++i)
+        if (value[i] >= 'A' && value[i] <= 'Z')
+            value[i] = static_cast<char>(value[i] + 32);
+    return value;
+}
+}
+
 ReportManager::ReportManager() : head_(0), tail_(0), nextId_(1) {}
 
 ReportManager::~ReportManager() { clear(); }
@@ -56,6 +65,22 @@ IncidentReport* ReportManager::findByKeyword(const std::string& keyword) const {
                 return p;
     }
     return 0;
+}
+
+int ReportManager::searchAll(const std::string& keyword, int ids[],
+                             int max) const {
+    std::string needle = lowerText(keyword);
+    int found = 0;
+    for (IncidentReport* p = head_; p && found < max; p = p->next) {
+        bool match = lowerText(p->category).find(needle) != std::string::npos ||
+                     lowerText(p->description).find(needle) != std::string::npos ||
+                     lowerText(p->riskLevel).find(needle) != std::string::npos;
+        for (int i = 0; i < p->indicatorCount && !match; ++i)
+            if (lowerText(p->indicators[i]).find(needle) != std::string::npos)
+                match = true;
+        if (match) ids[found++] = p->id;
+    }
+    return found;
 }
 
 bool ReportManager::deleteById(int id) {
@@ -218,9 +243,11 @@ bool ReportManager::load(const std::string& path) {
     while (std::getline(in, line)) {
         std::istringstream parts(line);
         std::string field;
-        std::string fields[16];
+        // 8 fixed fields + up to 10 indicators
+        const int MAX_FIELDS = 18;
+        std::string fields[MAX_FIELDS];
         int count = 0;
-        while (count < 16 && std::getline(parts, field, '|'))
+        while (count < MAX_FIELDS && std::getline(parts, field, '|'))
             fields[count++] = field;
         if (count < 8) continue;
         int indicatorCount = 0;

@@ -7,17 +7,18 @@ if errorlevel 1 (
   exit /b 1
 )
 
-g++ -std=c++14 -Wall -Wextra -Wpedantic -Wconversion -o threatify.exe ^
-  src\main.cpp src\app\ThreatifyApp.cpp src\core\ReportManager.cpp ^
-  src\cloud\SupabaseSync.cpp ^
-  src\modules\LoginMonitor.cpp src\modules\URLDetector.cpp ^
-  src\modules\MessageDetector.cpp src\modules\USBMonitor.cpp
+set ENGINE=src\core\ReportManager.cpp src\core\Blocklist.cpp ^
+  src\app\Serve.cpp ^
+  src\modules\UrlTools.cpp src\modules\LoginMonitor.cpp ^
+  src\modules\URLDetector.cpp src\modules\MessageDetector.cpp ^
+  src\modules\EmailDetector.cpp src\modules\EventLogMonitor.cpp
+
+g++ -std=c++14 -O2 -Wall -Wextra -Wpedantic -Wconversion -static -o threatify.exe ^
+  src\main.cpp src\app\ThreatifyApp.cpp src\cloud\SupabaseSync.cpp %ENGINE%
 if errorlevel 1 exit /b 1
 
-g++ -std=c++14 -Wall -Wextra -Wpedantic -Wconversion -o tests.exe ^
-  tests\tests.cpp src\core\ReportManager.cpp ^
-  src\modules\LoginMonitor.cpp src\modules\URLDetector.cpp ^
-  src\modules\MessageDetector.cpp src\modules\USBMonitor.cpp
+g++ -std=c++14 -O2 -Wall -Wextra -Wpedantic -Wconversion -static -o tests.exe ^
+  tests\tests.cpp %ENGINE%
 if errorlevel 1 exit /b 1
 
 echo Build complete.

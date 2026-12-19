@@ -1,0 +1,20 @@
+Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=hbl.com; dkim=pass header.d=hbl.com; dmarc=pass
+From: "HBL" <newsletter@hbl.com>
+To: user@example.com
+Subject: Your December statement is ready
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="==b0undary42=="
+
+--==b0undary42==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Your monthly statement is ready. Log in through the HBL app to view it. HBL will never ask for your password or OTP.
+--==b0undary42==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+PHA+VmlldyBpdCBpbiB0aGUgYXBwIG9yIGF0IDxhIGhyZWY9Imh0dHBzOi8vd3d3LmhibC5jb20v
+cGVyc29uYWwiPnd3dy5oYmwuY29tPC9hPi48L3A+
+
+--==b0undary42==--

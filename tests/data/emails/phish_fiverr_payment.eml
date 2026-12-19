@@ -1,0 +1,22 @@
+Authentication-Results: mx.example.net; spf=fail smtp.mailfrom=fiverr-orders-payment.pro; dkim=none; dmarc=fail header.from=fiverr-orders-payment.pro
+From: "Fiverr Payments" <billing@fiverr-orders-payment.pro>
+Reply-To: support@fiverr-help-desk.top
+To: seller@example.com
+Subject: Action required: your payment will fail
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="==b0undary42=="
+
+--==b0undary42==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Hello seller,=0AYour buyer paid but the payment will fail unless you confirm your credit card at the link below.
+--==b0undary42==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+PHA+WW91ciBvcmRlciBwYXltZW50IGlzIG9uIGhvbGQuPC9wPjxwPjxhIGhyZWY9Imh0dHA6Ly9m
+aXZlcnItb3JkZXJzLXBheW1lbnQucHJvL3ZlcmlmeSI+aHR0cHM6Ly93d3cuZml2ZXJyLmNvbS9v
+cmRlcnM8L2E+PC9wPg==
+
+--==b0undary42==--

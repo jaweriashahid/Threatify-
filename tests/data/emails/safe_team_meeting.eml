@@ -1,0 +1,8 @@
+Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=example.org; dkim=pass header.d=example.org; dmarc=pass
+From: "Bilal Ahmed" <bilal@example.org>
+To: team@example.org
+Subject: Notes from today
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Thanks all. Notes are on the shared drive. Next sprint review is on Monday at 11.

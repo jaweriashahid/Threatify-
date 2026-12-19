@@ -1,0 +1,20 @@
+Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=e.fiverr.com; dkim=pass header.d=fiverr.com; dmarc=pass
+From: "Fiverr" <noreply@e.fiverr.com>
+To: seller@example.com
+Subject: You received a new order
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="==b0undary42=="
+
+--==b0undary42==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+You have a new order. Go to your dashboard on fiverr.com to view it.
+--==b0undary42==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+PGEgaHJlZj0iaHR0cHM6Ly93d3cuZml2ZXJyLmNvbS91c2Vycy9tZS9tYW5hZ2Vfb3JkZXJzIj53
+d3cuZml2ZXJyLmNvbTwvYT4=
+
+--==b0undary42==--

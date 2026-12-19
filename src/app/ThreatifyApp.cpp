@@ -5,8 +5,10 @@
 #include "../modules/LoginMonitor.h"
 #include "../modules/MessageDetector.h"
 #include "../modules/URLDetector.h"
-#include "../modules/USBMonitor.h"
+#include "../modules/EmailDetector.h"
+#include "../modules/EventLogMonitor.h"
 
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <sstream>
@@ -51,6 +53,15 @@ std::string readLine(const std::string& prompt) {
     return value;
 }
 
+bool readWholeFile(const std::string& path, std::string& content) {
+    std::ifstream in(path.c_str(), std::ios::binary);
+    if (!in) return false;
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    content = buffer.str();
+    return true;
+}
+
 std::string readMultiline(const std::string& prompt) {
     std::cout << prompt << " (blank line finishes)\n";
     std::string all;
@@ -73,13 +84,14 @@ void ThreatifyApp::showMenu() const {
               << "1. Analyze login events\n"
               << "2. Analyze URL\n"
               << "3. Analyze message\n"
-              << "4. Analyze USB folder\n"
+              << "4. Analyze email (.eml file)\n"
               << "5. List reports\n"
               << "6. Delete report\n"
               << "7. Undo delete\n"
               << "8. Summary\n"
               << "9. Save reports\n"
               << "10. Cloud sync\n"
+              << "11. Analyze Windows logon events (XML from wevtutil)\n"
               << "0. Exit\n";
 }
 
@@ -107,12 +119,35 @@ void ThreatifyApp::analyzeMessage() {
     addReport("Message", input, result);
 }
 
-void ThreatifyApp::analyzeUsb() {
-    USBMonitor monitor;
-    std::string input = readLine("Folder path: ");
-    AnalysisResult result = monitor.analyze(input);
+void ThreatifyApp::analyzeEmail() {
+    std::string path = readLine("Path to .eml file: ");
+    std::string raw;
+    if (!readWholeFile(path, raw)) {
+        std::cout << "Cannot read " << path << "\n";
+        return;
+    }
+    ParsedEmail email;
+    EmailDetector::parse(raw, email);
+    std::cout << "From: " << email.fromAddress << "\nSubject: "
+              << email.subject << "\n";
+    AnalysisResult result = EmailDetector().analyze(raw);
     printResult(result);
-    addReport("USB", input, result);
+    addReport("Email", email.subject.empty() ? path : email.subject, result);
+}
+
+void ThreatifyApp::analyzeLoginEvents() {
+    std::cout << "Export with (as administrator):\n"
+              << "  wevtutil qe Security /q:\"*[System[(EventID=4624 or "
+                 "EventID=4625)]]\" /f:xml /rd:true /c:500 > logons.xml\n";
+    std::string path = readLine("Path to XML file: ");
+    std::string xml;
+    if (!readWholeFile(path, xml)) {
+        std::cout << "Cannot read " << path << "\n";
+        return;
+    }
+    AnalysisResult result = EventLogMonitor().analyze(xml);
+    printResult(result);
+    addReport("Login", "Windows logon events", result);
 }
 
 void ThreatifyApp::listReports() const {
@@ -182,7 +217,7 @@ void ThreatifyApp::run() {
         if (choice == 1) analyzeLogin();
         else if (choice == 2) analyzeUrl();
         else if (choice == 3) analyzeMessage();
-        else if (choice == 4) analyzeUsb();
+        else if (choice == 4) analyzeEmail();
         else if (choice == 5) listReports();
         else if (choice == 6) deleteReport();
         else if (choice == 7) undoDelete();
@@ -194,6 +229,8 @@ void ThreatifyApp::run() {
                 std::cout << "Could not save reports.\n";
         } else if (choice == 10) {
             cloudSync();
+        } else if (choice == 11) {
+            analyzeLoginEvents();
         } else {
             std::cout << "Invalid choice.\n";
         }

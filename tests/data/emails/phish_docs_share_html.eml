@@ -1,0 +1,22 @@
+Authentication-Results: mx.example.net; spf=pass; dkim=pass; dmarc=pass
+From: "Google Drive" <drive-shares@docs-share-files.com>
+To: user@example.com
+Subject: A document was shared with you
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="==b0undary42=="
+
+--==b0undary42==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+PHA+U29tZW9uZSBzaGFyZWQgIlNhbGFyeSByZXZpc2lvbiAyMDI3LnBkZiIgd2l0aCB5b3UuPC9w
+PjxhIGhyZWY9Imh0dHA6Ly9kb2NzLXNoYXJlLWZpbGVzLmNvbS9nb29nbGUvdmVyaWZ5Ij5PcGVu
+IGluIERvY3M8L2E+PHA+Q29uZmlybSB5b3VyIGlkZW50aXR5IHRvIHZpZXcuPC9wPg==
+
+--==b0undary42==
+Content-Type: application/octet-stream; name="salary_revision.html"
+Content-Disposition: attachment; filename="salary_revision.html"
+Content-Transfer-Encoding: base64
+
+bm90IGEgcmVhbCBmaWxl
+--==b0undary42==--

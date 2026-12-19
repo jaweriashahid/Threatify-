@@ -1,16 +1,80 @@
 {
-  "name": "threatify-local-ui",
+  "name": "threatify",
   "version": "1.0.0",
   "private": true,
   "scripts": {
     "build": "build.bat",
-    "dev": "node --env-file-if-exists=.env server.js",
-    "eval": "node --env-file-if-exists=.env tests/ai-eval.js"
+    "test": "tests.exe",
+    "dev": "electron .",
+    "eval": "node --env-file-if-exists=.env tests/ai-eval.js",
+    "dist": "build.bat && electron-builder --win nsis",
+    "smoke": "electron tests/desktop-smoke.js"
   },
   "engines": {
     "node": ">=22.9.0"
   },
   "dependencies": {
-    "@huggingface/transformers": "^4.3.2"
+    "@huggingface/transformers": "^4.3.2",
+    "@supabase/supabase-js": "^2.120.1",
+    "jsqr": "^1.4.0",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "qrcode": "^1.5.4"
+  },
+  "productName": "THREATIFY",
+  "description": "Desktop phishing and sign-in warning tool with a C++ rule engine",
+  "main": "app/main/main.js",
+  "build": {
+    "appId": "pk.threatify.desktop",
+    "productName": "THREATIFY",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "app/**/*",
+      "ai/**/*",
+      "package.json",
+      "!**/*.map",
+      "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/linux/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
+    ],
+    "extraResources": [
+      {
+        "from": "threatify.exe",
+        "to": "threatify.exe"
+      },
+      {
+        "from": "models",
+        "to": "models"
+      },
+      {
+        "from": ".",
+        "to": ".",
+        "filter": [
+          "threatify.conf"
+        ]
+      }
+    ],
+    "asarUnpack": [
+      "**/*.node",
+      "node_modules/onnxruntime-node/**",
+      "node_modules/tesseract.js/**",
+      "node_modules/tesseract.js-core/**",
+      "node_modules/sharp/**",
+      "node_modules/@img/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "app/assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    }
   }
 }

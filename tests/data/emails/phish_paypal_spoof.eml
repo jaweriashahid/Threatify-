@@ -1,0 +1,9 @@
+Authentication-Results: mx.example.net; spf=softfail smtp.mailfrom=pp-secure-mail.com; dkim=fail; dmarc=fail
+From: "PayPal Security" <service@pp-secure-mail.com>
+To: user@example.com
+Subject: Unusual sign-in detected
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+We noticed an unusual sign-in to your PayPal account. Your account has been locked.
+Verify your identity within 24 hours: http://paypa1.com/login

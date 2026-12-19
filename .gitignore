@@ -5,3 +5,4 @@ node_modules/
 threatify.conf
 data/reports.txt
 tests/reports-test.txt
+dist/

@@ -15,6 +15,9 @@ public:
                   int score, const std::string& riskLevel);
     IncidentReport* findById(int id) const;
     IncidentReport* findByKeyword(const std::string& keyword) const;
+    // every report whose text contains keyword (case-insensitive);
+    // fills ids[] up to max and returns how many matched
+    int searchAll(const std::string& keyword, int ids[], int max) const;
     bool deleteById(int id);
     bool undoLastDelete();
     void sortByRiskThenId();

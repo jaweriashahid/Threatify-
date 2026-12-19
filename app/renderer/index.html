@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>THREATIFY</title>
+  <link rel="stylesheet" href="font.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside class="side">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="ts-title">THREATIFY</span>
+    </div>
+
+    <nav class="nav" aria-label="Checks">
+      <p class="nav-group">Check something</p>
+      <button class="nav-item active" data-view="url">Link</button>
+      <button class="nav-item" data-view="message">Message</button>
+      <button class="nav-item" data-view="email">Email</button>
+      <button class="nav-item" data-view="image">Screenshot / QR</button>
+      <button class="nav-item" data-view="login">Logins on this PC</button>
+      <p class="nav-group">Records</p>
+      <button class="nav-item" data-view="history">History</button>
+      <button class="nav-item" data-view="settings">Settings</button>
+    </nav>
+
+    <dl class="health" id="health">
+      <div><dt>AI</dt><dd id="healthAi">…</dd></div>
+      <div><dt>Blocklist</dt><dd id="healthFeeds">…</dd></div>
+      <div><dt>Cloud</dt><dd id="healthCloud">…</dd></div>
+      <div><dt>Clipboard</dt><dd id="healthClipboard">…</dd></div>
+    </dl>
+  </aside>
+
+  <main class="main">
+    <!-- Link -->
+    <section class="view" data-view="url">
+      <header class="view-head">
+        <p class="eyebrow">Link check</p>
+        <h1>Is this link safe to open?</h1>
+        <p class="lede">Checks known phishing lists, how old the domain is, lookalikes of 12 brands (PayPal to JazzCash) and tricks like <code>user@host</code>.</p>
+      </header>
+      <form class="tool" id="urlForm">
+        <label for="urlInput">Link</label>
+        <div class="inline">
+          <input id="urlInput" type="text" autocomplete="off" spellcheck="false"
+            placeholder="https://fiverr-orders-payment.pro/verify">
+          <button class="button" type="submit">Check link</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Message -->
+    <section class="view" data-view="message" hidden>
+      <header class="view-head">
+        <p class="eyebrow">Message check</p>
+        <h1>Paste an SMS or WhatsApp message</h1>
+        <p class="lede">Looks for 40 pressure and money phrases (24 English, 16 Roman Urdu), checks every link inside, then asks the AI for a second opinion. English, Urdu and Roman Urdu.</p>
+      </header>
+      <form class="tool" id="messageForm">
+        <label for="messageInput">Message text</label>
+        <textarea id="messageInput" rows="8"
+          placeholder="Aap ka JazzCash account band ho jayega. Abhi verify karein: http://jazzcash-rewards.com"></textarea>
+        <p class="privacy" data-privacy>With AI mode “Gemini first”, the text is sent to Google, whose free tier may use it to improve its products. Choose “This PC only” in Settings to keep it here.</p>
+        <div class="row-end"><button class="button" type="submit">Check message</button></div>
+      </form>
+    </section>
+
+    <!-- Email -->
+    <section class="view" data-view="email" hidden>
+      <header class="view-head">
+        <p class="eyebrow">Email check</p>
+        <h1>Check a whole email, headers included</h1>
+        <p class="lede">In Gmail use <em>⋮ → Show original</em>, in Outlook <em>File → Save as .eml</em>. Checks the real sender, Reply-To, SPF/DKIM/DMARC, links that lie about where they go, and risky attachments.</p>
+      </header>
+      <form class="tool" id="emailForm">
+        <div class="label-row">
+          <label for="emailInput">Raw email</label>
+          <button class="link-button" type="button" id="openEml">Open .eml file…</button>
+        </div>
+        <textarea id="emailInput" rows="12" spellcheck="false"
+          placeholder="From: &quot;Fiverr Payments&quot; &lt;billing@fiverr-orders-payment.pro&gt;&#10;Subject: Action required: your payment will fail&#10;…"></textarea>
+        <p class="privacy" data-privacy>With AI mode “Gemini first”, the sender, subject and body are sent to Google. Other headers stay on this PC.</p>
+        <div class="row-end"><button class="button" type="submit">Check email</button></div>
+      </form>
+    </section>
+
+    <!-- Screenshot / QR -->
+    <section class="view" data-view="image" hidden>
+      <header class="view-head">
+        <p class="eyebrow">Screenshot and QR check</p>
+        <h1>Drop a screenshot or a photo of a QR code</h1>
+        <p class="lede">QR codes are read on this PC and their link is checked. Text in the picture is read by Gemini, or by the built-in text reader when Gemini isn't available.</p>
+      </header>
+      <div class="tool">
+        <div class="drop" id="dropZone" tabindex="0" role="button"
+          aria-label="Choose an image, drop one here or paste with Ctrl+V">
+          <img id="imagePreview" alt="" hidden>
+          <div class="drop-text" id="dropText">
+            <strong>Drop an image here, paste with Ctrl+V,</strong>
+            <span>or click to choose a PNG or JPEG.</span>
+          </div>
+        </div>
+        <input type="file" id="imageFile" accept="image/png,image/jpeg" hidden>
+        <p class="privacy" data-privacy>With AI mode “Gemini first”, the image is sent to Google. QR codes are always decoded on this PC.</p>
+        <div class="row-end"><button class="button" id="imageCheck" disabled>Check image</button></div>
+      </div>
+    </section>
+
+    <!-- Logins -->
+    <section class="view" data-view="login" hidden>
+      <header class="view-head">
+        <p class="eyebrow">Login check</p>
+        <h1>Who tried to sign in to this PC?</h1>
+        <p class="lede">Reads the last 2,000 sign-in events from the Windows Security log. It flags 5+ wrong passwords in 10 minutes, password spraying, remote desktop attempts and a success right after failures.</p>
+      </header>
+      <div class="tool">
+        <div class="login-actions">
+          <div>
+            <button class="button" id="scanLogins">Scan this PC's sign-ins</button>
+            <p class="hint">Windows will ask for administrator permission once, only for reading the log.</p>
+          </div>
+          <div>
+            <button class="button secondary" id="importLogins">Open a saved log (.evtx / .xml)…</button>
+            <p class="hint">No permission needed. Useful for logs from another PC.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- History -->
+    <section class="view" data-view="history" hidden>
+      <header class="view-head">
+        <p class="eyebrow">History</p>
+        <h1>Every warning, on this PC and in your account</h1>
+        <p class="lede">Search and sorting run in the C++ engine on a linked list. Only checks that raised a warning are kept.</p>
+      </header>
+      <div class="history-bar">
+        <input id="historySearch" type="search" placeholder="Search warnings, e.g. fiverr or High" autocomplete="off">
+        <select id="historySort" aria-label="Sort">
+          <option value="newest">Newest first</option>
+          <option value="risk">Highest risk first</option>
+          <option value="id">Oldest first</option>
+        </select>
+        <button class="button secondary" id="syncNow">Sync now</button>
+      </div>
+      <p class="hint" id="syncState"></p>
+      <ol class="history" id="historyList"></ol>
+    </section>
+
+    <!-- Settings -->
+    <section class="view" data-view="settings" hidden>
+      <header class="view-head">
+        <p class="eyebrow">Settings</p>
+        <h1>AI, blocklists, account</h1>
+      </header>
+
+      <div class="settings">
+        <fieldset class="card">
+          <legend>AI second opinion</legend>
+          <label class="choice"><input type="radio" name="aiMode" value="auto"> <span><strong>Gemini first</strong>, then the model on this PC if Gemini is unavailable</span></label>
+          <label class="choice"><input type="radio" name="aiMode" value="local"> <span><strong>This PC only</strong> — nothing is sent to Google</span></label>
+          <label class="choice"><input type="radio" name="aiMode" value="off"> <span><strong>Rules only</strong> — no AI</span></label>
+          <label for="geminiKey" class="field-label">Gemini API key <span class="muted" id="geminiKeyState"></span></label>
+          <div class="inline">
+            <input id="geminiKey" type="password" autocomplete="off" placeholder="Paste a key from aistudio.google.com">
+            <button class="button secondary" id="saveGeminiKey">Save key</button>
+          </div>
+          <p class="hint">Free keys reset daily at 1:00 pm Pakistan time. Saved encrypted for this Windows user.</p>
+        </fieldset>
+
+        <fieldset class="card">
+          <legend>Phishing blocklists</legend>
+          <p id="feedState" class="feed-state">…</p>
+          <label for="urlhausKey" class="field-label">URLhaus Auth-Key (optional) <span class="muted" id="urlhausKeyState"></span></label>
+          <div class="inline">
+            <input id="urlhausKey" type="password" autocomplete="off" placeholder="Free key from auth.abuse.ch">
+            <button class="button secondary" id="saveUrlhausKey">Save key</button>
+          </div>
+          <div class="inline spaced">
+            <label for="feedHour" class="field-label inline-label">Update every day after</label>
+            <select id="feedHour"></select>
+            <button class="button secondary" id="updateFeeds">Download lists now</button>
+          </div>
+        </fieldset>
+
+        <fieldset class="card">
+          <legend>Clipboard watcher</legend>
+          <label class="switch"><input type="checkbox" id="clipboardWatcher"> <span>Check links, text and images I copy, and notify me about Medium or High results</span></label>
+          <label class="switch"><input type="checkbox" id="clipboardConsent"> <span>Copied text may go to Gemini (off: copied text is only checked on this PC)</span></label>
+          <label class="switch"><input type="checkbox" id="startWithWindows"> <span>Start THREATIFY in the tray when Windows starts</span></label>
+        </fieldset>
+
+        <fieldset class="card">
+          <legend>Account (Supabase)</legend>
+          <div id="accountSignedOut">
+            <p class="hint" id="cloudNote">Sign in to keep your history in the cloud and see it on other PCs.</p>
+            <form id="signInForm" class="account-form">
+              <input id="accountEmail" type="email" autocomplete="username" placeholder="Email">
+              <input id="accountPassword" type="password" autocomplete="current-password" placeholder="Password">
+              <div class="inline">
+                <button class="button" type="submit">Sign in</button>
+                <button class="button secondary" type="button" id="signUp">Create account</button>
+              </div>
+            </form>
+          </div>
+          <div id="accountSignedIn" hidden>
+            <p>Signed in as <strong id="accountName"></strong></p>
+            <button class="button secondary" id="signOut">Sign out</button>
+          </div>
+        </fieldset>
+      </div>
+    </section>
+
+    <!-- result panel shared by the checks -->
+    <section class="result" id="result" hidden aria-live="polite"></section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

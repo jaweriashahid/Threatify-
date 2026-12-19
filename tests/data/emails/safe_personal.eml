@@ -1,0 +1,8 @@
+Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=example.org; dkim=pass header.d=example.org; dmarc=pass
+From: "Sara Khan" <sara.khan@example.org>
+To: user@example.com
+Subject: Dinner on Friday?
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Hi! Are we still on for dinner on Friday at 8? Let me know if the place near the university works for you.

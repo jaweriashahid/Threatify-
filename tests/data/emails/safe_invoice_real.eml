@@ -1,0 +1,8 @@
+Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=example.org; dkim=pass header.d=example.org; dmarc=pass
+From: "Billing" <billing@hostingcompany.example>
+To: user@example.com
+Subject: Receipt for your payment
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Thank you for your payment of $12.00. No action is needed. Your receipt number is 99812.

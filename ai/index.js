@@ -1,6 +1,18 @@
 const { classify } = require("./classifier");
 const { getGeminiOpinion, apiKey } = require("./gemini");
 
+// The desktop app passes its AI-mode setting; scripts use THREATIFY_AI.
+let modeProvider = null;
+
+function setModeProvider(provider) {
+  modeProvider = provider;
+}
+
+function currentMode(override) {
+  return override || (modeProvider && modeProvider()) ||
+    process.env.THREATIFY_AI || "auto";
+}
+
 function riskForScore(score) {
   if (score >= 7) return "High";
   if (score >= 4) return "Medium";
@@ -23,8 +35,10 @@ function fallbackMessage(error) {
   return "Gemini request failed";
 }
 
-async function getAiOpinion(moduleName, text, ruleResult) {
-  const mode = process.env.THREATIFY_AI || "auto";
+// options.mode forces a mode for one call (the clipboard watcher uses
+// "local" until the user agrees to send copied text to Google).
+async function getAiOpinion(moduleName, text, ruleResult, options = {}) {
+  const mode = currentMode(options.mode);
   const ruleScore = Number(ruleResult.score) || 0;
   const ruleRisk = ruleResult.riskLevel || riskForScore(ruleScore);
 
@@ -75,7 +89,12 @@ async function getAiOpinion(moduleName, text, ruleResult) {
 
   try {
     const local = await classify(text);
-    const points = aiPoints(local.verdict, local.confidence);
+    let points = aiPoints(local.verdict, local.confidence);
+    // A bare URL is a weak signal for this model, and on whole emails it
+    // flags ordinary notices and invoices (tests/data/emails: 2 of 8 safe
+    // emails pushed to Medium). Cap its weight there; the email rules
+    // already check sender, links and attachments.
+    if (moduleName === "url" || moduleName === "email") points = Math.min(points, 2);
     const score = ruleScore + points;
     return {
       aiSource: "local",
@@ -112,12 +131,16 @@ async function getAiOpinion(moduleName, text, ruleResult) {
 function aiHealth() {
   return {
     gemini: apiKey() ? "ready" : "no key",
-    mode: process.env.THREATIFY_AI || "auto",
+    mode: currentMode(),
   };
 }
 
 module.exports = {
   aiHealth,
+  aiPoints,
+  currentMode,
+  fallbackMessage,
   getAiOpinion,
   riskForScore,
+  setModeProvider,
 };

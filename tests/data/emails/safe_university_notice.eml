@@ -1,0 +1,19 @@
+Authentication-Results: mx.example.net; spf=pass; dkim=pass; dmarc=pass
+From: "Exams Office" <exams@university.edu.pk>
+To: students@university.edu.pk
+Subject: Final exam timetable
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="==b0undary42=="
+
+--==b0undary42==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+The final exam timetable is attached. Data Structures is on 12 January in Hall B.
+--==b0undary42==
+Content-Type: application/octet-stream; name="timetable.pdf"
+Content-Disposition: attachment; filename="timetable.pdf"
+Content-Transfer-Encoding: base64
+
+bm90IGEgcmVhbCBmaWxl
+--==b0undary42==--

@@ -1,0 +1,8 @@
+Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=amazon.com; dkim=pass header.d=amazon.com; dmarc=pass
+From: "Amazon.com" <shipment-tracking@amazon.com>
+To: user@example.com
+Subject: Your package was delivered
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Your package was delivered to the front door. Track: https://www.amazon.com/gp/your-account/order-history

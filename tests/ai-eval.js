@@ -55,14 +55,38 @@ function metrics(cases, classifyResult) {
   return { tp, fp, tn, fn, precision, recall, misses, falseAlarms };
 }
 
+// the same text the desktop app sends to the AI for an email
+function aiTextFor(moduleName, text, rule) {
+  if (moduleName !== "email") return text;
+  return `From: ${rule.fromName || ""} <${rule.fromDomain || ""}>\n` +
+    `Subject: ${rule.subject || ""}\n\n${rule.bodyText || ""}`;
+}
+
+function readEmailCases(folder) {
+  return fs.readdirSync(folder)
+    .filter((name) => name.endsWith(".eml"))
+    .sort()
+    .map((name) => ({
+      label: name.startsWith("phish_") ? 1 : 0,
+      text: fs.readFileSync(path.join(folder, name), "latin1"),
+      name,
+    }));
+}
+
+// Gemini's free tier allows about 15 requests a minute. Without a pause
+// most "Gemini" answers would silently be the local fallback.
+const GEMINI_PAUSE_MS = Number(process.env.THREATIFY_EVAL_GEMINI_PAUSE_MS || 4500);
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function evaluate(cases, moduleName, mode) {
   process.env.THREATIFY_AI = mode;
   const rows = [];
   for (const item of cases) {
+    if (mode === "auto" && rows.length) await pause(GEMINI_PAUSE_MS);
     const rule = ruleAnalyze(moduleName, item.text);
     let finalResult = rule;
     if (mode !== "off") {
-      finalResult = await getAiOpinion(moduleName, item.text, rule);
+      finalResult = await getAiOpinion(moduleName, aiTextFor(moduleName, item.text, rule), rule, { mode });
     }
     rows.push({
       label: item.label,
@@ -72,14 +96,23 @@ async function evaluate(cases, moduleName, mode) {
     });
   }
 
-  return metrics(rows.map((row) => ({
+  const sources = {};
+  for (const row of rows) {
+    const source = row.finalResult.aiSource || "none";
+    sources[source] = (sources[source] || 0) + 1;
+  }
+  const result = metrics(rows.map((row) => ({
     label: row.label,
     text: row.text,
   })), (text) => {
     const row = rows.find((candidate) => candidate.text === text);
-    if (mode === "off") return row.rule.score > 0;
+    // emails always get a few points (e.g. missing authentication
+    // headers), so they use the Medium threshold even for rules only
+    if (mode === "off" && moduleName !== "email") return row.rule.score > 0;
     return row.finalResult.score >= 4;
   });
+  result.sources = sources;
+  return result;
 }
 
 function printMetrics(name, result) {
@@ -89,11 +122,16 @@ function printMetrics(name, result) {
     `precision=${(result.precision * 100).toFixed(1)}% ` +
     `recall=${(result.recall * 100).toFixed(1)}%`
   );
+  const answered = Object.entries(result.sources || {})
+    .filter(([source]) => source !== "none")
+    .map(([source, count]) => `${source} ${count}`);
+  if (answered.length) console.log(`  AI answers: ${answered.join(", ")}`);
+  const short = (text) => text.replace(/\s+/g, " ").slice(0, 80);
   if (result.falseAlarms.length) {
-    console.log("  false alarms:", result.falseAlarms.slice(0, 3).join(" | "));
+    console.log("  false alarms:", result.falseAlarms.slice(0, 3).map(short).join(" | "));
   }
   if (result.misses.length) {
-    console.log("  misses:", result.misses.slice(0, 3).join(" | "));
+    console.log("  misses:", result.misses.slice(0, 3).map(short).join(" | "));
   }
 }
 
@@ -136,8 +174,10 @@ async function main() {
     " "
   );
 
+  const emails = readEmailCases(path.join(root, "tests", "data", "emails"));
+
   console.log("THREATIFY AI evaluation");
-  console.log(`Messages=${messages.length}, URLs=${urls.length}`);
+  console.log(`Messages=${messages.length}, URLs=${urls.length}, Emails=${emails.length}`);
 
   const messageRules = await evaluate(messages, "message", "off");
   const messageLocal = await evaluate(messages, "message", "local");
@@ -152,6 +192,13 @@ async function main() {
   printMetrics("URLs rules only", urlRules);
   printMetrics("URLs rules+local", urlLocal);
   printMetrics("URLs rules+Gemini", urlGemini);
+
+  const emailRules = await evaluate(emails, "email", "off");
+  const emailLocal = await evaluate(emails, "email", "local");
+  const emailGemini = await evaluate(emails, "email", "auto");
+  printMetrics("Emails rules only", emailRules);
+  printMetrics("Emails rules+local", emailLocal);
+  printMetrics("Emails rules+Gemini", emailGemini);
 
   await compareQuantizedAndFull(messages);
 }

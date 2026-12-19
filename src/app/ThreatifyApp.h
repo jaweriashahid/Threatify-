@@ -10,7 +10,8 @@ private:
     void analyzeLogin();
     void analyzeUrl();
     void analyzeMessage();
-    void analyzeUsb();
+    void analyzeEmail();
+    void analyzeLoginEvents();
     void listReports() const;
     void deleteReport();
     void undoDelete();

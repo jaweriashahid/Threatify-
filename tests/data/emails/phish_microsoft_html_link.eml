@@ -1,0 +1,17 @@
+Authentication-Results: mx.example.net; spf=pass; dkim=pass; dmarc=pass
+From: "Microsoft 365" <no-reply@m365-alerts.info>
+Reply-To: it-desk@m365-alerts.info
+To: user@example.com
+Subject: Your password expires today
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="==b0undary42=="
+
+--==b0undary42==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGJvZHk+PHA+WW91ciBwYXNzd29yZCBleHBpcmVzIHRvZGF5LiBLZWVwIHlvdXIgY3Vy
+cmVudCBwYXNzd29yZDo8L3A+PGEgaHJlZj0iaHR0cHM6Ly9sb2dpbi1tMzY1LWFsZXJ0cy5pbmZv
+L2tlZXAiPmxvZ2luLm1pY3Jvc29mdG9ubGluZS5jb208L2E+PC9ib2R5PjwvaHRtbD4=
+
+--==b0undary42==--
