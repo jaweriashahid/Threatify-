@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>THREATIFY — implementation plan (hand-off to a coding agent)</title>
+<style>:root{--ink:#1c1b19;--muted:#5d5a54;--line:#dedad2;--paper:#fbfaf7;--panel:#f2efe8}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 "Segoe UI",system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:56px 24px 96px}
+h1,h2{font-family:Georgia,"Times New Roman",serif;font-weight:normal;line-height:1.25}
+h1{font-size:2rem;margin:0 0 8px}.meta{color:var(--muted);font-size:.92rem;margin-bottom:24px}
+h2{font-size:1.4rem;margin:44px 0 10px;padding-top:18px;border-top:1px solid var(--line)}
+ul{padding-left:22px}li{margin-bottom:7px}
+code{font-family:Consolas,"Cascadia Mono",monospace;font-size:.86rem;background:var(--panel);padding:1px 5px;border-radius:3px}
+@media print{body{background:#fff}h2{break-after:avoid}}</style>
+</head>
+<body>
+<main>
+<h1>THREATIFY — implementation plan (hand-off to a coding agent)</h1><div class="meta">Implementation plan · 18 Dec 2026 · for hand-off to a coding agent</div>
+<h2>Goal and fixed rules</h2>
+<ul>
+<li>Build THREATIFY as a C++ console app, as the brief <code>D:\downloads\THREATIFY_Project_Modules.docx</code> describes: 4 detection modules, a linked-list ReportManager, and the DSA from section 7 of the brief.</li>
+<li>Start from the existing prototype in <code>D:\threatify\proto</code> (<code>lookalike.h</code>, <code>test_lookalike.cpp</code>, <code>urls_labelled.txt</code>, <code>heldout.txt</code>). Read <code>D:\threatify\docs\THREATIFY_FEATURE_AND_TEST_LOOP_2026-12-18.html</code> first.</li>
+<li>Write the DSA by hand: our own linked list, queue, stack, bubble sort, linear search and edit distance. Use no STL containers (<code>vector</code>, <code>list</code>, <code>queue</code>, <code>stack</code>, <code>map</code>) and no <code>std::sort</code>. <code>std::string</code> and <code>&lt;fstream&gt;</code> are fine.</li>
+<li>The app must work fully offline. Supabase is an optional cloud copy of the reports, never required to run.</li>
+<li>The checks give rule-based warnings, not verdicts. Keep the limitation wording from the brief in on-screen output ("possible", "for review").</li>
+</ul>
+<h2>Toolchain</h2>
+<ul>
+<li>Compiler: install MSYS2 and use its UCRT64 g++ (13+), with <code>-std=c++17 -Wall -Wextra</code>. The MinGW g++ 6.3 on this PC works only as a C++14 fallback; the code must build on both.</li>
+<li>Build: one <code>build.bat</code> (and a <code>Makefile</code> for anyone else) that builds <code>threatify.exe</code> and <code>tests.exe</code>. No CMake needed.</li>
+<li>Tests: the one-macro CHECK harness from the prototype (no framework), plus labelled data files. <code>tests.exe</code> exits with code 1 if any test fails.</li>
+<li>Git: create a repo in <code>D:\threatify</code>, make one commit per milestone below, and add a <code>.gitignore</code> covering <code>*.exe</code>, <code>threatify.conf</code> and <code>data/reports.txt</code>.</li>
+</ul>
+<h2>Folder layout</h2>
+<ul>
+<li><code>src/main.cpp</code>: only creates <code>ThreatifyApp</code> and calls <code>run()</code>.</li>
+<li><code>src/app/ThreatifyApp.h/.cpp</code>: the menu, all <code>cin</code>/<code>cout</code>, and input checks (bad numbers, empty input, choices out of range).</li>
+<li><code>src/core/IncidentReport.h</code>: the report struct and linked-list node, with <code>id</code>, <code>category</code>, <code>description</code>, <code>indicators[10]</code>, <code>indicatorCount</code>, <code>score</code>, <code>riskLevel</code>, <code>dateTime</code>, <code>synced</code>, <code>next</code>.</li>
+<li><code>src/core/ReportManager.h/.cpp</code>: the linked list, plus search, sort, summary, save/load and undo.</li>
+<li><code>src/core/Queue.h</code> and <code>src/core/Stack.h</code>: fixed-size arrays with front/rear or top indexes, written by hand.</li>
+<li><code>src/modules/DetectionModule.h</code>: abstract base class with <code>virtual AnalysisResult analyze(const std::string&amp; input) = 0;</code> and <code>assignRisk(int score)</code>.</li>
+<li><code>src/modules/LoginMonitor</code>, <code>URLDetector</code>, <code>MessageDetector</code>, <code>USBMonitor</code> (<code>.h/.cpp</code> each): pure checking code only, with no <code>cin</code>/<code>cout</code> inside.</li>
+<li><code>src/cloud/SupabaseSync.h/.cpp</code>: the optional cloud copy.</li>
+<li><code>tests/tests.cpp</code> plus <code>tests/data/*.txt</code> (labelled cases) and <code>tests/fixtures/usb_sample/</code> (sample files).</li>
+<li><code>data/reports.txt</code>: local save file, created on first run.</li>
+</ul>
+<h2>Core design</h2>
+<ul>
+<li><code>analyze()</code> takes the input as a string and returns an <code>AnalysisResult</code> (score, indicators, risk level). It never prints. This is what makes every module testable.</li>
+<li>Risk from score: 0 = Clean, 1–3 = Low, 4–6 = Medium, 7+ = High. Each module lists its own points per indicator in a comment above the rule.</li>
+<li>Every result with score above 0 becomes an <code>IncidentReport</code> and goes into <code>ReportManager::addReport()</code>. IDs increase automatically; the time comes from <code>&lt;ctime&gt;</code>.</li>
+</ul>
+<h2>Module 1: Login (sliding-window queue)</h2>
+<ul>
+<li>Input: lines of <code>HH:MM S</code> or <code>HH:MM F</code>, typed in or loaded from <code>tests/data/logins_*.txt</code>.</li>
+<li>Rule A: 5 or more failures within any 10-minute window gets +4. Use the hand-written Queue: push the time of each failure, and pop times older than 10 minutes.</li>
+<li>Rule B: a success straight after 3 or more failures gets +3 (the brief's example).</li>
+<li>Rule C: any login between 00:00 and 05:00 gets +2.</li>
+<li>Reject hours outside 0–23 and malformed lines with a clear message; never crash.</li>
+</ul>
+<h2>Module 2: URL (keywords + lookalike)</h2>
+<ul>
+<li>Keep the brief's checks: suspicious words (verify, password, account, prize, urgent) +1 each, matched whole-word on host and path, so <code>accountant.com</code> doesn't count; <code>@</code> in the host +3; 3 or more hyphens +1; longer than 75 characters +1; <code>xn--</code> +3.</li>
+<li>Lookalike check: move the code from <code>lookalike.h</code>. Brand list is paypal, google, facebook, microsoft, apple, amazon, fiverr, upwork, hbl, meezanbank, jazzcash, easypaisa. A brand label of 5 characters or fewer allows 1 edit, a longer one allows 2. A match gets +5.</li>
+<li>New rule (loop 3): split the first label of the host on <code>-</code>. If any piece exactly matches a brand, the host isn't that brand, and it isn't on the allowlist, add +5 with the indicator "brand name inside another domain". This catches <code>fiverr-orders-payment.pro</code>.</li>
+<li>Allowlist of real brand short domains: <code>apple.co</code>, <code>paypal.me</code>, <code>youtu.be</code>, <code>amzn.to</code>, <code>fb.me</code>, <code>g.co</code>.</li>
+</ul>
+<h2>Module 3: Message (+ hand-off to URL)</h2>
+<ul>
+<li>At least 20 phrases (account suspended, verify your account, bank details, credit card, claim your prize, payment will fail, send me your email, etc.). Match regardless of case and treat line breaks as spaces. Each phrase counts once, at +2.</li>
+<li>Pull every <code>http(s)://</code> or <code>www.</code> link out of the message and run <code>URLDetector::analyze()</code> on each. Message score = phrase score + highest URL score. List the URL's indicators under the message report.</li>
+</ul>
+<h2>Module 4: USB (+ disguised files)</h2>
+<ul>
+<li>Input is a folder path. List its files with <code>&lt;filesystem&gt;</code> on C++17, or <code>FindFirstFileA</code> from <code>&lt;windows.h&gt;</code> on the 6.3 fallback.</li>
+<li><code>autorun.inf</code>, in any letter case, gets +4. Extensions <code>.exe .scr .bat .cmd .vbs .js .ps1</code> get +2 each, capped at +6.</li>
+<li>Double extension (<code>invoice.pdf.exe</code>) gets +3. Disguised file: a <code>.jpg/.png/.pdf/.docx/.txt</code> whose first 2 bytes are <code>MZ</code> gets +5 (read with <code>ifstream</code> in binary mode).</li>
+<li>Defender scan (menu option, Windows only): run <code>"%ProgramFiles%\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File &lt;path&gt;</code>. Report the exit code and say it may need administrator rights. Test this by hand only.</li>
+</ul>
+<h2>ReportManager (DSA showcase)</h2>
+<ul>
+<li>Singly linked list with add at tail, view all, delete by ID, and clear in the destructor (no leaks; check by adding and deleting 1,000 reports in a test).</li>
+<li>Linear search by ID, and by keyword across category, description and indicators.</li>
+<li>Bubble sort on the list by swapping node data (not relinking), by risk then ID, or by ID only. Stop early when a pass makes no swaps.</li>
+<li>Stack: undo the last delete (holds up to 20 removed reports), plus a "recent activity" stack of the last 10 actions.</li>
+<li>Summary: count per category and per risk level, and the highest-risk report.</li>
+<li>Save/load <code>data/reports.txt</code>: one report per line, fields separated by <code>|</code>, any <code>|</code> inside text escaped. Save on every change, load at start-up, and rebuild the list. Skip broken lines with a warning.</li>
+</ul>
+<h2>Supabase (optional cloud copy)</h2>
+<ul>
+<li>Purpose: back up reports and see them in the Supabase Table Editor from any device. The local file stays the source of truth.</li>
+<li>Create a free Supabase project and run this SQL: table <code>incidents</code> (<code>id</code> bigint identity primary key, <code>user_id</code> uuid default <code>auth.uid()</code> referencing <code>auth.users</code>, <code>local_id</code> int, <code>category</code> text, <code>description</code> text, <code>indicators</code> text[], <code>score</code> int, <code>risk_level</code> text, <code>detected_at</code> timestamptz, <code>created_at</code> timestamptz default <code>now()</code>, unique on <code>(user_id, local_id)</code>).</li>
+<li>Turn on RLS with policies so a signed-in user can only select and insert rows where <code>user_id = auth.uid()</code>. Add no update/delete policy, and no anonymous access.</li>
+<li>Auth: create one email/password user in the dashboard. The app signs in with <code>POST {URL}/auth/v1/token?grant_type=password</code> (header <code>apikey: &lt;publishable key&gt;</code>) and keeps the <code>access_token</code> in memory only.</li>
+<li>Sync: <code>POST {URL}/rest/v1/incidents</code> with headers <code>apikey</code>, <code>Authorization: Bearer &lt;access_token&gt;</code>, <code>Content-Type: application/json</code>, and <code>Prefer: resolution=ignore-duplicates</code>. Send all unsynced reports as one JSON array, then mark them <code>synced</code> and save.</li>
+<li>HTTP from C++: call Windows' built-in <code>curl.exe</code> through <code>_popen</code>, so there's no library to link. Write the JSON body to a temp file and pass <code>--data @file</code>, never inside the command line. Read the HTTP status with <code>-w "%{http_code}"</code>. Build the JSON with a small escape function (quotes, backslashes, newlines).</li>
+<li>Config: <code>threatify.conf</code> (gitignored) holds <code>SUPABASE_URL</code> and <code>SUPABASE_PUBLISHABLE_KEY</code>; ship a <code>threatify.conf.example</code>. Never use or store the service_role key in the app. Ask for the password at sign-in and never save it.</li>
+<li>Menu: "Cloud sync" with sign in / sync now / status. If there's no conf file or no network, show a clear message and keep working offline.</li>
+</ul>
+<h2>Tests and test loop</h2>
+<ul>
+<li><code>tests.cpp</code> has unit checks for edit distance, host extraction, queue/stack push and pop at empty and full, the linked list (empty, 1 item, 1,000 items), bubble sort (0, 1, 2 items and equal keys), and save then load giving the same list.</li>
+<li>Labelled files: <code>urls_labelled.txt</code> (the existing 32 plus Fiverr cases), <code>heldout.txt</code>, <code>messages_labelled.txt</code> (at least 20), <code>logins_*.txt</code> (at least 8 scenarios), and the <code>usb_sample</code> folder (autorun, <code>.EXE</code>, double extension, a fake <code>.jpg</code> starting with <code>MZ</code>, an empty subfolder).</li>
+<li>Each module run prints precision, recall, the wrongly flagged cases and the missed ones. Target: 100% on the tuned files and 75%+ recall on held-out. Record the actual held-out numbers in the README without rounding them up.</li>
+<li>Loop rule: change one rule per run, and earlier cases must still pass. Add held-out failures to the tuned file only after they're fixed, then write new held-out cases.</li>
+<li>Manual checklist in <code>tests/MANUAL.md</code>: menu with bad input, Ctrl+Z at a prompt, Defender scan, Supabase sign-in/sync/offline.</li>
+</ul>
+<h2>Milestones (one commit each)</h2>
+<ul>
+<li>M1: folder layout, build.bat, base class, Queue/Stack/ReportManager with tests passing.</li>
+<li>M2: Login module with sliding window and tests.</li>
+<li>M3: URL module with lookalike, hyphen rule and allowlist; held-out recall measured.</li>
+<li>M4: Message module with URL hand-off and tests.</li>
+<li>M5: USB module with disguised-file check, fixtures and the Defender option.</li>
+<li>M6: save/load, undo, summary and full menu.</li>
+<li>M7: Supabase sync (SQL in <code>supabase/schema.sql</code>) and offline fallback.</li>
+<li>M8: README (build, run, demo script using a Fiverr scam message, DSA table with time complexity, limitations), and update the brief's diagrams to match the code.</li>
+</ul>
+<h2>Done when</h2>
+<ul>
+<li><code>build.bat</code> builds with no warnings and <code>tests.exe</code> exits 0 on a clean clone.</li>
+<li>The demo works offline end to end. Pasting the Fiverr scam message gives a High report that shows both the matched phrases and the <code>fiverr-orders-payment.pro</code> link.</li>
+<li>Cloud sync puts the same reports in Supabase, and a second user can't see them.</li>
+</ul>
+</main>
+</body>
+</html>

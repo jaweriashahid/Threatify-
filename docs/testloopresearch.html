@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>THREATIFY: one feature worth adding, and a test loop to build it</title>
+<style>
+  :root { --ink:#1c1b19; --muted:#5d5a54; --line:#dedad2; --paper:#fbfaf7; --panel:#f2efe8; --accent:#9a3412; --ok:#166534; --bad:#991b1b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:56px 24px 96px; }
+  h1, h2, h3 { font-family:Georgia, "Times New Roman", serif; font-weight:normal; line-height:1.25; }
+  h1 { font-size:2.1rem; margin:0 0 8px; }
+  h2 { font-size:1.5rem; margin:56px 0 12px; padding-top:20px; border-top:1px solid var(--line); }
+  h3 { font-size:1.15rem; margin:28px 0 8px; }
+  .meta { color:var(--muted); font-size:.92rem; margin-bottom:28px; }
+  .lede { font-size:1.12rem; }
+  .callout { background:var(--panel); border-left:4px solid var(--accent); padding:16px 20px; border-radius:0 6px 6px 0; margin:20px 0; }
+  table { width:100%; border-collapse:collapse; margin:14px 0 22px; font-size:.94rem; }
+  th, td { text-align:left; vertical-align:top; padding:9px 10px; border-bottom:1px solid var(--line); }
+  th { font-weight:600; background:var(--panel); }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  code, pre { font-family:Consolas, "Cascadia Mono", monospace; font-size:.86rem; }
+  code { background:var(--panel); padding:1px 5px; border-radius:3px; }
+  pre { background:#fff; border:1px solid var(--line); border-radius:4px; padding:14px 16px; overflow-x:auto; line-height:1.45; }
+  .ok { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; }
+  ol.loop { padding-left:22px; } ol.loop li { margin-bottom:8px; }
+  .runs { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:16px 0; }
+  .run { border:1px solid var(--line); background:#fff; padding:14px; border-radius:8px; }
+  .run b { display:block; font-family:Georgia, serif; font-weight:normal; font-size:1.05rem; }
+  .run .big { font-size:1.6rem; font-variant-numeric:tabular-nums; }
+  .small { font-size:.88rem; color:var(--muted); }
+  @media (max-width:640px) { .runs { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+<h1>THREATIFY: add a lookalike-domain check and build it test-first</h1>
+<div class="meta">Research note · 18 Dec 2026 · Source: <code>THREATIFY_Project_Modules.docx</code> (SPY-DER) · Prototype: <code>D:\threatify\proto\</code></div>
+
+<p class="lede">Add <b>one</b> feature to the URL module: flag domains that sit 1 or 2 typed characters away from a trusted brand (<code>paypa1.com</code>, <code>g00gle.com</code>, <code>meezanbnk.com</code>). It takes about 60 lines of C++ and brings in a real algorithm (edit distance, which is dynamic programming). It runs offline, gives the same answer every time, and so can be tested properly. I built it and ran it. On 32 hand-labelled URLs it scored 100% after two test runs. On 11 tricky URLs it had never seen, it caught half. Those misses are what the next test run should fix.</p>
+
+<h2>What the project has, and the gap</h2>
+<p>THREATIFY is a menu-driven C++ program. It has four rule-based checks (logins, URLs, message text, USB folders) that send their findings to a <code>ReportManager</code>, which keeps them in a singly linked list. Its DSA list is arrays, a linked list, linear search and bubble sort. The queue and stack are marked "if implemented".</p>
+<p>A good scope for a programming course, but it has two weak spots:</p>
+<ul>
+  <li><b>Every check works the same way:</b> it looks for a word or file extension from a list. An examiner sees one idea used four times.</li>
+  <li><b>None of the DSA is a real algorithm.</b> Linear search and bubble sort are the easy end of the syllabus. There's no point where the code works out an answer a plain keyword match couldn't.</li>
+</ul>
+<p>The best feature to add fixes both and stays small.</p>
+
+<h2>Recommended feature: lookalike-domain detection</h2>
+<div class="callout"><b>What it does:</b> it takes the host out of the URL, lowercases it, strips <code>www.</code> and swaps digits back (<code>0→o</code>, <code>1→l</code>, <code>3→e</code>, <code>5→s</code>). It then works out the edit distance to each of 10 trusted domains. A host 1–2 edits from a brand, but not the brand itself, gets flagged. It also flags the brand used as a prefix on another site: <code>paypal.com.secure-login.ru</code>.</div>
+
+<h3>Why this one</h3>
+<table>
+  <tr><th>Test</th><th>How it does</th></tr>
+  <tr><td>Easy to build</td><td>About 60 lines in one header: <code>editDistance</code>, <code>extractHost</code>, <code>normaliseLeet</code>, <code>checkLookalike</code>. No libraries, no network and no Windows API. It compiled first time with the MinGW g++ 6.3 on this machine.</td></tr>
+  <tr><td>Adds real DSA</td><td>Dynamic programming over a 2-row table, O(n·m) time and O(m) memory per comparison, run against a fixed array of 10 brands. That's a new row for section 7 of the doc, and it's easy to explain on a whiteboard in a viva.</td></tr>
+  <tr><td>Fits the existing design</td><td>It slots into <code>URLDetector::checkPatterns()</code> as one more indicator. No new class, and the class diagram doesn't change.</td></tr>
+  <tr><td>Demo moment</td><td>Type <code>paypa1.com</code>. The report reads "1 edit from paypal.com". Type <code>paypal.com</code> and it's clean. Both outcomes are easy to explain, and the examiner can see the reasoning.</td></tr>
+  <tr><td>Local relevance</td><td>The brand list can include <code>meezanbank.com</code>, <code>hbl.com</code>, <code>jazzcash.com.pk</code> and <code>easypaisa.com.pk</code>. Phishing here copies those names, not only PayPal's.</td></tr>
+  <tr><td>Can be tested</td><td>The same input always gives the same output, so a labelled URL file shows a precision and recall number on every run. That's what makes the test loop below possible.</td></tr>
+</table>
+
+<h3>The core of it</h3>
+<pre>int editDistance(const string&amp; a, const string&amp; b) {
+    int n = a.size(), m = b.size(), prev[64], cur[64];
+    if (n &gt;= 64 || m &gt;= 64) return 99;
+    for (int j = 0; j &lt;= m; j++) prev[j] = j;
+    for (int i = 1; i &lt;= n; i++) {
+        cur[0] = i;
+        for (int j = 1; j &lt;= m; j++) {
+            int cost = (a[i-1] == b[j-1]) ? 0 : 1;
+            cur[j] = min(min(prev[j] + 1, cur[j-1] + 1), prev[j-1] + cost);
+        }
+        for (int j = 0; j &lt;= m; j++) prev[j] = cur[j];
+    }
+    return prev[m];
+}</pre>
+<p class="small">The full version, including host extraction and the length-scaled threshold, is in <code>D:\threatify\proto\lookalike.h</code>.</p>
+
+<h3>Other options, ranked</h3>
+<table>
+  <tr><th>Feature</th><th>Module</th><th>DSA it brings in</th><th>Effort</th><th>Why not first</th></tr>
+  <tr><td><b>Sliding-window brute-force check:</b> flag 5+ failed logins within 10 minutes, not "5 failures ever"</td><td>Login</td><td>Gives the "if implemented" <b>queue</b> a real job: push a timestamp, pop ones older than the window</td><td>~30 lines</td><td>Strong second pick, and worth doing too. It upgrades a check rather than adding a new kind of reasoning.</td></tr>
+  <tr><td><b>Disguised-file check:</b> a <code>.jpg</code> or <code>.pdf</code> whose first two bytes are <code>MZ</code> (Windows executable), or <code>invoice.pdf.exe</code></td><td>USB</td><td>Binary file read and string parsing</td><td>~25 lines</td><td>A good cyber concept with little DSA. Testing it needs sample files on disk.</td></tr>
+  <tr><td><b>Message → URL hand-off:</b> links found in a pasted message are passed into the URL check automatically, and the two scores are combined</td><td>Message + URL</td><td>Shows module integration and polymorphism through <code>DetectionModule</code></td><td>~20 lines</td><td>Most useful once lookalike detection exists, because then the hand-off finds something.</td></tr>
+  <tr><td><b>Undo last delete</b> using a stack of removed reports</td><td>Report manager</td><td>Gives the stack a real job</td><td>~20 lines</td><td>Easy marks for DSA, but not a security feature.</td></tr>
+  <tr><td><b>Save/load reports</b> to a text file</td><td>Report manager</td><td>File I/O, rebuilding the linked list</td><td>~40 lines</td><td>Expected rather than impressive. Do it anyway, because a demo that loses its data on exit looks unfinished.</td></tr>
+</table>
+
+<h2>The test loop</h2>
+<p>For a rule-based detector, the test loop is about tuning the rules against labelled data, not only catching crashes. Each run should show which URLs were wrongly flagged and which were missed. Change one rule, then run again.</p>
+
+<h3>Make the code testable first</h3>
+<ul>
+  <li><b>Keep the checking separate from <code>cin</code>/<code>cout</code>.</b> The class diagram shows <code>analyze()</code> with no input. Give it the input instead, like <code>analyze(const string&amp; input)</code>, and let <code>ThreatifyApp</code> do the prompting and printing. A function that reads from the keyboard can't be tested automatically.</li>
+  <li><b>Return a struct, not a printout.</b> For example <code>{flagged, brand, distance}</code> or <code>{score, indicators[], riskLevel}</code>, so a test can check each field.</li>
+  <li><b>Put the checking code in headers or <code>.cpp</code> files that <code>main.cpp</code> and the test file both build from.</b></li>
+</ul>
+
+<h3>The harness: one macro, no framework</h3>
+<pre>int passed = 0, failed = 0;
+#define CHECK(cond, msg) do { if (cond) passed++; \
+    else { failed++; cout &lt;&lt; "FAIL: " &lt;&lt; msg &lt;&lt; "\n"; } } while (0)
+
+CHECK(editDistance("kitten", "sitting") == 3, "kitten/sitting = 3");
+CHECK(extractHost("http://google.com@evil.ru/x") == "evil.ru", "@ trick");</pre>
+<p>After the unit checks, the test reads <code>urls_labelled.txt</code>. Each line is <code>1 url</code> (should flag) or <code>0 url</code> (should not). The test prints every wrong flag and every miss, then the totals. One command runs everything:</p>
+<pre>g++ -std=c++14 -Wall -o test_lookalike.exe test_lookalike.cpp &amp;&amp; test_lookalike.exe</pre>
+
+<h3>The loop, step by step</h3>
+<ol class="loop">
+  <li><b>Write the labelled cases first:</b> real brands and their subdomains (<code>accounts.google.com</code>), unrelated sites, and the lookalikes you expect to catch.</li>
+  <li><b>Run.</b> Read the list of wrong flags and misses, not only the score.</li>
+  <li><b>Change one rule.</b> A threshold, an allowlist entry or a new check. Change one thing per run, so you know which change fixed or broke what.</li>
+  <li><b>Run again.</b> Every earlier case must still pass. A fix that breaks old cases gets rolled back.</li>
+  <li><b>Keep a held-out file you never tune against.</b> Ideally a teammate writes it, using tricks you didn't think of. Its score is the one to put in the report.</li>
+  <li><b>Once the tuned file is passing, move the held-out failures into it, then write a fresh held-out file.</b></li>
+</ol>
+
+<h3>What the prototype's runs showed</h3>
+<div class="runs">
+  <div class="run"><b>Run 1: tuned set, 32 URLs</b><span class="big">82%</span> precision, 100% recall<br><span class="small">3 false alarms: <code>bbc.com</code>, <code>nba.com</code> and <code>bol.com</code> are each 2 edits from <code>hbl.com</code>.</span></div>
+  <div class="run"><b>Run 2: one rule changed</b><span class="big">100%</span> precision, 100% recall<br><span class="small">Brands of 5 characters or fewer allow 1 edit, longer ones 2. <code>hbI.com</code> (capital I) is still caught.</span></div>
+  <div class="run"><b>Held-out: 11 unseen URLs</b><span class="big">75%</span> precision, <span class="bad">50%</span> recall<br><span class="small">Missed <code>paypal-secure-login.com</code>, <code>secure-paypal.com</code> and <code>amazon-prize.net</code>. Wrongly flagged <code>apple.co</code>.</span></div>
+</div>
+<p>The held-out run is the useful one. Edit distance can't catch <b>brand-plus-word domains</b> (a real brand name joined to other words with hyphens). They're far from the brand in edits even though they contain it whole. The next run's fix is cheap:</p>
+<ul>
+  <li><b>Rule to add:</b> split the host's first label on <code>-</code>. If any piece exactly matches a brand name and the host isn't that brand, flag it as "brand name inside another domain".</li>
+  <li><b>Allowlist entries:</b> add real brand shorteners such as <code>apple.co</code> and <code>paypal.me</code> to a short list of known-good domains.</li>
+</ul>
+<p>Report these numbers in the write-up as they are: "100% on our tuned set, 50% recall on held-out before we added the brand-plus-word rule". That's stronger than claiming 100%, and it fits the doc's own limitation sections.</p>
+
+<h3>Test cases for the other modules</h3>
+<table>
+  <tr><th>Module</th><th>Cases that catch real bugs</th></tr>
+  <tr><td>Login</td><td>0 attempts. All successes. Exactly the threshold of failures (off-by-one). Failures followed by a success, which the doc's example says to flag. Login hours 0 and 23 at the edges of the "unusual hour" rule. Hour 24 or −1 should be rejected.</td></tr>
+  <tr><td>URL keywords</td><td>Upper-case <code>VERIFY</code>. A keyword inside a harmless word (<code>accountant.com</code> contains "account"). An <code>@</code> in the path rather than the host. <code>xn--</code> at the start of the domain. An empty string. A 2,000-character URL.</td></tr>
+  <tr><td>Message</td><td>A phrase split across a line break. Mixed case. The same phrase twice (counted once or twice? Decide, then test it). A message with no link. A link with no phrase.</td></tr>
+  <tr><td>USB</td><td>Use a folder of sample files you made, not a real drive: <code>AUTORUN.INF</code> in upper case, <code>.EXE</code>, <code>report.pdf.exe</code>, an empty folder, and a path that doesn't exist. Test the Defender scan by hand only, and write "manual" against it.</td></tr>
+  <tr><td>Report manager</td><td>Search in an empty list. Search for the first, middle and last ID, and a missing one. Bubble sort with 0, 1 and 2 items and with equal risk levels. Add 1,000 reports and delete them all; it must not crash or leak memory.</td></tr>
+</table>
+
+<h3>What not to automate</h3>
+<p>Don't automate the menu loop or the Defender call. Keep a 10-line manual checklist for those instead, covering things like a letter typed where a number is expected, a choice out of range, and Ctrl+Z at a prompt. Run it once before each demo.</p>
+
+<h2>Files</h2>
+<table>
+  <tr><th>Path</th><th>What it is</th></tr>
+  <tr><td><code>D:\threatify\proto\lookalike.h</code></td><td>The feature, ready to <code>#include</code> into <code>URLDetector</code></td></tr>
+  <tr><td><code>D:\threatify\proto\test_lookalike.cpp</code></td><td>The CHECK harness plus the labelled-file runner</td></tr>
+  <tr><td><code>D:\threatify\proto\urls_labelled.txt</code></td><td>32 tuned cases (14 lookalikes, 18 real or unrelated sites)</td></tr>
+  <tr><td><code>D:\threatify\proto\heldout.txt</code></td><td>11 held-out cases; the 4 failures are the next run's work</td></tr>
+</table>
+</main>
+</body>
+</html>

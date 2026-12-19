@@ -1,0 +1,11 @@
+1 http://paypal-secure-login.com
+1 http://secure-paypal.com/verify
+1 http://gogle.com
+1 http://rnicrosoft.com
+1 http://amazon-prize.net
+1 http://facebok.com
+0 https://www.googleapis.com/
+0 https://paypal.me/someone
+0 https://apple.co/xyz
+0 https://www.amazon.co.uk/
+0 https://www.microsoft365.com/
