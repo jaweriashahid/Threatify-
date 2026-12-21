@@ -25,9 +25,12 @@ struct ParsedEmail {
     std::string htmlText;
     std::string attachments[MAX_ATTACHMENTS];
     int attachmentCount;
+    int attachmentsSeen;     // all attachments, also past MAX_ATTACHMENTS
+    bool tooDeep;            // multipart nested deeper than the parser reads
     bool hasHeaderBlock;
 
-    ParsedEmail() : headerCount(0), attachmentCount(0), hasHeaderBlock(false) {}
+    ParsedEmail() : headerCount(0), attachmentCount(0), attachmentsSeen(0),
+                    tooDeep(false), hasHeaderBlock(false) {}
 
     // Linear search over the header array; returns "" when missing.
     std::string header(const std::string& lowerName) const;

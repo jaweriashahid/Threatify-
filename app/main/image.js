@@ -3,9 +3,10 @@
 //  2. Text in the picture: Gemini reads and judges it (image input); if
 //     Gemini is unavailable, tesseract.js reads the text on this PC and
 //     the message rules + local classifier judge it.
+const fs = require("fs");
 const path = require("path");
+const { Worker } = require("worker_threads");
 const { nativeImage } = require("electron");
-const jsQR = require("jsqr");
 const { getGeminiImageOpinion } = require("../../ai/gemini");
 const { aiPoints, currentMode, fallbackMessage, getAiOpinion, riskForScore } = require("../../ai");
 const checks = require("./checks");
@@ -21,31 +22,115 @@ function init(engineRef, models, dataDir) {
   cacheDir = path.join(dataDir, "ocr-cache");
 }
 
-function rgbaFrom(image) {
-  const { width, height } = image.getSize();
-  const bgra = image.toBitmap();          // Windows bitmaps are BGRA
-  const rgba = new Uint8ClampedArray(bgra.length);
-  for (let i = 0; i < bgra.length; i += 4) {
-    rgba[i] = bgra[i + 2];
-    rgba[i + 1] = bgra[i + 1];
-    rgba[i + 2] = bgra[i];
-    rgba[i + 3] = bgra[i + 3];
+// jsQR runs in a worker thread: on a 4K screenshot it takes over a second,
+// which would freeze the window, the tray and the clipboard watcher. The
+// worker gets jsQR's source as text, so this also works from app.asar.
+const QR_WORKER = `
+const { parentPort } = require("worker_threads");
+const module = { exports: {} };
+(function (module, exports) { ${"__JSQR__"} })(module, module.exports);
+const jsQR = module.exports.default || module.exports;
+parentPort.on("message", ({ id, attempts }) => {
+  let text = "";
+  for (const { data, width, height } of attempts) {
+    // Windows bitmaps are BGRA; jsQR wants RGBA (swapped here, off the main thread)
+    const pixels = new Uint8ClampedArray(data);
+    for (let i = 0; i < pixels.length; i += 4) {
+      const blue = pixels[i];
+      pixels[i] = pixels[i + 2];
+      pixels[i + 2] = blue;
+    }
+    const code = jsQR(pixels, width, height, { inversionAttempts: "attemptBoth" });
+    if (code && code.data) { text = code.data; break; }
   }
-  return { data: rgba, width, height };
+  parentPort.postMessage({ id, text });
+});`;
+
+let qrWorker = null;
+let qrNextId = 1;
+const qrWaiting = new Map();
+
+function startQrWorker() {
+  const source = fs.readFileSync(require.resolve("jsqr/dist/jsQR.js"), "utf8");
+  qrWorker = new Worker(QR_WORKER.replace("__JSQR__", () => source), { eval: true });
+  qrWorker.on("message", ({ id, text }) => {
+    const waiting = qrWaiting.get(id);
+    qrWaiting.delete(id);
+    if (waiting) waiting.resolve(text);
+  });
+  qrWorker.on("error", (error) => {
+    for (const waiting of qrWaiting.values()) waiting.reject(error);
+    qrWaiting.clear();
+    qrWorker = null;
+  });
+  qrWorker.unref();
 }
 
-function decodeQr(image) {
-  const { width } = image.getSize();
-  const attempts = [image];
-  if (width > 1600) attempts.push(image.resize({ width: 1200 }));
-  if (width < 500) attempts.push(image.resize({ width: width * 2 }));
-  if (width > 800) attempts.push(image.resize({ width: Math.round(width / 2) }));
-  for (const candidate of attempts) {
-    const { data, width: w, height: h } = rgbaFrom(candidate);
-    const code = jsQR(data, w, h, { inversionAttempts: "attemptBoth" });
-    if (code && code.data) return code.data;
+// Sizes tried, largest first, all at most 2000 px wide: a QR code is
+// still readable there, and an 8K image would only cost time. A tall image
+// (a full-page screenshot) is cut into overlapping strips instead of being
+// shrunk, so a QR code in it keeps its size. The main thread only crops,
+// resizes and copies pixels, yielding between strips; the colour swap and
+// jsQR run in the worker.
+const QR_MAX_WIDTH = 2000;
+const QR_STRIP = 2000;          // strip height after scaling
+const QR_OVERLAP = 300;
+const QR_MAX_STRIPS = 24;       // about 41,000 px of a 2000 px wide page
+
+// How many source pixels from the top the strips cover.
+function qrCoveredHeight(width, height) {
+  const scale = Math.min(1, QR_MAX_WIDTH / width);
+  if (Math.round(height * scale) <= QR_STRIP * 1.5) return height;
+  return Math.min(height, Math.round(((QR_MAX_STRIPS - 1) * (QR_STRIP - QR_OVERLAP) + QR_STRIP) / scale));
+}
+
+function bitmapOf(image) {
+  const { width, height } = image.getSize();
+  const bgra = image.toBitmap();
+  return { data: bgra.buffer.slice(bgra.byteOffset, bgra.byteOffset + bgra.byteLength), width, height };
+}
+
+const yieldToEvents = () => new Promise((resolve) => setImmediate(resolve));
+
+async function decodeQr(image) {
+  const { width, height } = image.getSize();
+  if (!width || !height) return "";
+  const scale = Math.min(1, QR_MAX_WIDTH / width);
+  const scaledHeight = Math.round(height * scale);
+  const attempts = [];
+
+  if (scaledHeight <= QR_STRIP * 1.5) {
+    // "good" scaling is about twice as fast as the default "best" and
+    // keeps QR codes readable; the smaller tries are made from the first one
+    if (width > QR_MAX_WIDTH) {
+      const first = image.resize({ width: QR_MAX_WIDTH, quality: "good" });
+      attempts.push(bitmapOf(first));
+      await yieldToEvents();
+      attempts.push(bitmapOf(first.resize({ width: 1200, quality: "good" })));
+    } else {
+      attempts.push(bitmapOf(image));
+      await yieldToEvents();
+      if (width < 500) attempts.push(bitmapOf(image.resize({ width: width * 2, quality: "good" })));
+      if (width > 800) attempts.push(bitmapOf(image.resize({ width: Math.round(width / 2), quality: "good" })));
+    }
+  } else {
+    const step = (QR_STRIP - QR_OVERLAP) / scale;      // in source pixels
+    const stripHeight = Math.round(QR_STRIP / scale);
+    for (let top = 0, n = 0; top < height && n < QR_MAX_STRIPS; top += step, n++) {
+      const y = Math.round(top);
+      const piece = image.crop({ x: 0, y, width, height: Math.min(stripHeight, height - y) });
+      attempts.push(bitmapOf(scale < 1 ? piece.resize({ width: QR_MAX_WIDTH, quality: "good" }) : piece));
+      await yieldToEvents();
+      if (y + stripHeight >= height) break;
+    }
   }
-  return "";
+
+  if (!qrWorker) startQrWorker();
+  const id = qrNextId++;
+  return new Promise((resolve, reject) => {
+    qrWaiting.set(id, { resolve, reject });
+    qrWorker.postMessage({ id, attempts }, attempts.map((item) => item.data));
+  });
 }
 
 async function ocr(buffer) {
@@ -77,10 +162,17 @@ async function analyzeImage(bytes, mimeType, options = {}) {
   let qrText = "";
 
   // 1. QR code
-  qrText = decodeQr(image);
+  qrText = await decodeQr(image).catch(() => "");
+  {
+    const { width, height } = image.getSize();
+    const covered = width && height ? qrCoveredHeight(width, height) : 0;
+    if (!qrText && covered && covered < height) {
+      indicators.push(`only the top ${covered.toLocaleString("en-US")} of ${height.toLocaleString("en-US")} pixels were searched for a QR code`);
+    }
+  }
   if (qrText) {
     if (looksLikeUrl(qrText)) {
-      const url = await checks.analyzeText("url", qrText, { save: false, mode: "off" });
+      const url = await checks.analyzeText("url", qrText, { save: false, mode: "off", private: options.private });
       if (url.succeeded) {
         qrScore = url.ruleScore;
         indicators.push(`QR code opens ${qrText.slice(0, 120)}`);
@@ -121,7 +213,7 @@ async function analyzeImage(bytes, mimeType, options = {}) {
   }
 
   if (text.trim()) {
-    const rule = await checks.analyzeText("message", text, { save: false, mode: "off" });
+    const rule = await checks.analyzeText("message", text, { save: false, mode: "off", private: options.private });
     if (rule.succeeded) {
       textRuleScore = rule.ruleScore;
       for (const item of rule.indicators) indicators.push(`text: ${item}`);
@@ -160,6 +252,8 @@ async function analyzeImage(bytes, mimeType, options = {}) {
 async function shutdown() {
   if (ocrWorker) await ocrWorker.terminate().catch(() => {});
   ocrWorker = null;
+  if (qrWorker) await qrWorker.terminate().catch(() => {});
+  qrWorker = null;
 }
 
 module.exports = { analyzeImage, decodeQr, init, shutdown };

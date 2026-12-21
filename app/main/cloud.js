@@ -6,6 +6,12 @@ const os = require("os");
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 const settings = require("./settings");
+const { cleanText } = require("./text");
+
+// supabase-js errors carry the Postgres error code (e.g. 22P02, 23514)
+function dbError(error) {
+  return Object.assign(new Error(error.message), { code: error.code });
+}
 
 let client = null;
 let config = null;
@@ -74,6 +80,10 @@ function isSignedIn() {
   return Boolean(client && session && session.user);
 }
 
+function userId() {
+  return isSignedIn() ? session.user.id : "";
+}
+
 function status() {
   return {
     configured: isConfigured(),
@@ -117,7 +127,7 @@ function toRow(record) {
     device_name: os.hostname(),
     local_id: record.localId,
     category: record.module,
-    description: record.title,
+    description: cleanText(record.title, 300),
     module: record.module,
     source: record.source,
     rule_score: record.ruleScore,
@@ -126,8 +136,8 @@ function toRow(record) {
     ai_confidence: record.aiConfidence,
     score: record.score,
     risk_level: record.riskLevel,
-    indicators: record.indicators.slice(0, 20),
-    input_preview: record.title,
+    indicators: (record.indicators || []).slice(0, 20).map((item) => cleanText(item, 300)),
+    input_preview: cleanText(record.title, 300),
     detected_at: record.detectedAt,
   };
 }
@@ -151,19 +161,30 @@ function fromRow(row) {
   };
 }
 
+// Every call that reads or writes rows names the account it is meant
+// for. If the user signed out, or another account signed in, while a sync
+// was running, the call fails instead of touching the wrong account.
+function requireUser(owner) {
+  if (!isSignedIn()) throw new Error("Not signed in");
+  if (owner && userId() !== owner) throw new Error("The signed-in account changed during sync");
+}
+
 // Sends unsynced records in one batch. A record already in the table
 // (same client_id) is skipped, so retrying after a network error is safe.
-async function push(records) {
-  if (!isSignedIn() || !records.length) return 0;
+async function push(records, owner) {
+  requireUser(owner);
+  if (!records.length) return 0;
   const { error } = await client
     .from("incidents")
     .upsert(records.map(toRow), { onConflict: "client_id", ignoreDuplicates: true });
-  if (error) throw new Error(error.message);
+  if (error) throw dbError(error);
   return records.length;
 }
 
-async function fetchAll(limit = 500) {
-  if (!isSignedIn()) return [];
+const FETCH_LIMIT = 500;
+
+async function fetchAll(limit = FETCH_LIMIT, owner) {
+  requireUser(owner);
   const { data, error } = await client
     .from("incidents")
     .select("*")
@@ -173,10 +194,28 @@ async function fetchAll(limit = 500) {
   return data.map(fromRow);
 }
 
-async function remove(clientIds) {
-  if (!isSignedIn() || !clientIds.length) return;
-  const { error } = await client.from("incidents").delete().in("client_id", clientIds);
-  if (error) throw new Error(error.message);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Desktop rows are deleted by client_id. Rows from the console version
+// have no client_id; they appear locally as "cloud-<id>" and are deleted
+// by their numeric id (sending "cloud-12" as a uuid would fail the whole
+// request and block every later sync).
+async function remove(clientIds, owner) {
+  requireUser(owner);
+  if (!clientIds.length) return;
+  const uuids = clientIds.filter((id) => UUID.test(id));
+  const legacy = clientIds
+    .map((id) => /^cloud-(\d+)$/.exec(String(id)))
+    .filter(Boolean)
+    .map((match) => Number(match[1]));
+  if (uuids.length) {
+    const { error } = await client.from("incidents").delete().in("client_id", uuids);
+    if (error) throw new Error(error.message);
+  }
+  if (legacy.length) {
+    const { error } = await client.from("incidents").delete().in("id", legacy);
+    if (error) throw new Error(error.message);
+  }
 }
 
 async function getDomainAge(domain) {
@@ -201,5 +240,5 @@ async function setDomainAge(domain, entry) {
 
 module.exports = {
   fetchAll, getDomainAge, init, isConfigured, isSignedIn, push, remove,
-  setDomainAge, signIn, signOut, signUp, status,
+  FETCH_LIMIT, setDomainAge, signIn, signOut, signUp, status, userId,
 };

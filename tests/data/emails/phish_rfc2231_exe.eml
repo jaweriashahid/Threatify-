@@ -1,0 +1,17 @@
+From: "Accounts" <billing@quick-invoices.example>
+To: you@example.com
+Subject: Invoice for December
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=UTF-8
+
+Hello, please find the invoice attached.
+--b1
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename*=UTF-8''invoice%2Epdf.exe
+Content-Transfer-Encoding: base64
+
+TVqQAAMAAAAEAAAA
+--b1--

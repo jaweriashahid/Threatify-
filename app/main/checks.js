@@ -2,6 +2,7 @@
 //   C++ rules (+ blocklist hash table) -> domain age -> AI opinion -> report
 const { getAiOpinion, riskForScore } = require("../../ai");
 const domainAge = require("./domainage");
+const { cleanText } = require("./text");
 
 let engine = null;
 let store = null;
@@ -28,11 +29,11 @@ function linksIn(text, limit = 3) {
 }
 
 // Adds domain-age points for the URL itself or the links in the text.
-async function addDomainAge(moduleName, input, rule) {
+async function addDomainAge(moduleName, input, rule, options = {}) {
   const links = moduleName === "url" ? [input] : linksIn(input);
   let points = 0;
   const indicators = [];
-  const results = await Promise.all(links.map((link) => domainAge.assess(link).catch(() => null)));
+  const results = await Promise.all(links.map((link) => domainAge.assess(link, { useCloud: !options.private }).catch(() => null)));
   for (const result of results) {
     if (!result) continue;
     points = Math.max(points, result.points);
@@ -51,7 +52,7 @@ function titleFor(moduleName, input, rule) {
     const from = rule.fromDomain ? ` (from ${rule.fromDomain})` : "";
     return (rule.subject || "(no subject)") + from;
   }
-  return String(input).replace(/\s+/g, " ").trim().slice(0, 300);
+  return cleanText(String(input).replace(/\s+/g, " ").trim(), 300);
 }
 
 function aiText(moduleName, input, rule) {
@@ -61,7 +62,8 @@ function aiText(moduleName, input, rule) {
 }
 
 // moduleName: url | message | email
-// options: { source, mode, save }
+// options: { source, mode, save, private } (private: copied text without
+// cloud consent; its domains are not stored in Supabase)
 async function analyzeText(moduleName, input, options = {}) {
   const text = String(input || "");
   if (!text.trim()) return { succeeded: false, errorMessage: "Nothing to check" };
@@ -69,7 +71,7 @@ async function analyzeText(moduleName, input, options = {}) {
   const rule = await engine.request(`analyze-${moduleName}`, text);
   if (!rule.succeeded) return rule;
 
-  const reputation = await addDomainAge(moduleName, text, rule);
+  const reputation = await addDomainAge(moduleName, text, rule, options);
   const ruleResult = {
     score: reputation.score,
     riskLevel: riskForScore(reputation.score),
@@ -96,6 +98,9 @@ async function analyzeText(moduleName, input, options = {}) {
 
 function saveReport(result) {
   if (!(result.score > 0)) return null;
+  // the clipboard watcher keeps only what it would notify about, so
+  // ordinary copied text does not fill History
+  if (result.source === "clipboard" && !["Medium", "High"].includes(result.riskLevel)) return null;
   return store.add({
     module: result.module,
     source: result.source,

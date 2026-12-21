@@ -70,6 +70,10 @@ alter table public.incidents enable row level security;
 
 revoke all on table public.incidents from anon;
 grant select, insert, delete on table public.incidents to authenticated;
+-- Supabase's default privileges also give UPDATE; a saved warning is never edited
+revoke update on table public.incidents from authenticated;
+-- TRUNCATE ignores row-level security; the app needs none of these
+revoke truncate, references, trigger on table public.incidents from authenticated;
 grant usage, select on sequence public.incidents_id_seq to authenticated;
 
 drop policy if exists "Users can read own incidents" on public.incidents;
@@ -107,6 +111,9 @@ alter table public.domain_age_cache enable row level security;
 
 revoke all on table public.domain_age_cache from anon;
 grant select, insert, update on table public.domain_age_cache to authenticated;
+-- cached ages are replaced, never deleted by the app
+revoke delete on table public.domain_age_cache from authenticated;
+revoke truncate, references, trigger on table public.domain_age_cache from authenticated;
 
 drop policy if exists "Users can read own domain ages" on public.domain_age_cache;
 create policy "Users can read own domain ages"

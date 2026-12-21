@@ -7,14 +7,21 @@
 namespace {
 // Hosts shared by many unrelated users: a phishing page there must not
 // flag the whole host, so only exact URLs from these are matched.
-const int SHARED_COUNT = 18;
+const int SHARED_COUNT = 44;
 const char* SHARED_HOSTS[SHARED_COUNT] = {
     "docs.google.com", "drive.google.com", "sites.google.com", "forms.gle",
     "storage.googleapis.com", "firebasestorage.googleapis.com",
     "dropbox.com", "dl.dropboxusercontent.com", "onedrive.live.com",
     "1drv.ms", "bit.ly", "tinyurl.com", "t.co", "github.com",
     "raw.githubusercontent.com", "cdn.discordapp.com", "discord.com",
-    "ipfs.io"
+    "ipfs.io",
+    // link-in-bio pages, shorteners, form and page builders
+    "linktr.ee", "u.to", "sharemyhtml.com", "rb.gy", "cutt.ly", "is.gd",
+    "s.id", "shorturl.at", "ow.ly", "buff.ly", "lnk.bio", "beacons.ai",
+    "linkin.bio", "taplink.cc", "forms.office.com", "jotform.com",
+    "form.jotform.com", "typeform.com", "notion.site", "canva.com",
+    "telegra.ph", "pastebin.com", "wetransfer.com", "we.tl",
+    "mediafire.com", "qrco.de"
 };
 
 bool sharedHost(const std::string& host) {

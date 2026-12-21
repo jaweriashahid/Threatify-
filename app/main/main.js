@@ -256,12 +256,16 @@ function registerIpc() {
 
   handle("cloud-status", async () => ({ ...cloud.status(), sync: store.syncStatus() }));
   handle("cloud-sign-in", async (email, password) => {
+    await store.idle();       // never switch accounts in the middle of a sync
     const result = await cloud.signIn(String(email), String(password));
     await store.sync();
     return result;
   });
   handle("cloud-sign-up", async (email, password) => cloud.signUp(String(email), String(password)));
-  handle("cloud-sign-out", async () => cloud.signOut());
+  handle("cloud-sign-out", async () => {
+    await store.idle();
+    return cloud.signOut();
+  });
   handle("cloud-sync", async () => store.sync());
 
   handle("clipboard-ignore", async () => clipboardWatcher.ignoreFor(3000));
@@ -282,6 +286,8 @@ app.whenReady().then(async () => {
 
   await cloud.init(resourceRoot).catch((error) => console.error("[cloud]", error.message));
   store.init(dataDir, engine, cloud);
+  // copied text stays on this PC unless the user allowed cloud use
+  store.setLocalOnlyRule((record) => record.source === "clipboard" && !settings.get("clipboardCloudConsent"));
   domainAge.init(dataDir, cloud);
   checks.init(engine, store);
   image.init(engine, modelsDir, dataDir);

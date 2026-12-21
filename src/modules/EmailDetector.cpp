@@ -1,11 +1,14 @@
 #include "EmailDetector.h"
 
+#include "../core/HashMap.h"
 #include "Attachments.h"
 #include "Phrases.h"
 #include "URLDetector.h"
 #include "UrlTools.h"
 
 #include <cctype>
+#include <cstdlib>
+#include <sstream>
 
 using urltools::lower;
 
@@ -95,6 +98,24 @@ std::string decodeEncodedWords(const std::string& input) {
     return output;
 }
 
+void appendUtf8(std::string& output, unsigned long code) {
+    if (code < 0x80) {
+        output += static_cast<char>(code);
+    } else if (code < 0x800) {
+        output += static_cast<char>(0xC0 | (code >> 6));
+        output += static_cast<char>(0x80 | (code & 0x3F));
+    } else if (code < 0x10000) {
+        output += static_cast<char>(0xE0 | (code >> 12));
+        output += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+        output += static_cast<char>(0x80 | (code & 0x3F));
+    } else {
+        output += static_cast<char>(0xF0 | (code >> 18));
+        output += static_cast<char>(0x80 | ((code >> 12) & 0x3F));
+        output += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+        output += static_cast<char>(0x80 | (code & 0x3F));
+    }
+}
+
 std::string stripHtml(const std::string& html) {
     std::string lowered = lower(html);
     std::string output;
@@ -129,6 +150,22 @@ std::string stripHtml(const std::string& html) {
                 }
             }
             if (matched) continue;
+            // numeric entities: &#46; &#x2e; (used to hide "www.paypal.com")
+            if (i + 2 < html.size() && html[i + 1] == '#') {
+                bool hex = html[i + 2] == 'x' || html[i + 2] == 'X';
+                size_t digits = i + (hex ? 3 : 2);
+                size_t semicolon = html.find(';', digits);
+                if (semicolon != std::string::npos && semicolon > digits && semicolon - digits <= 7) {
+                    std::string number = html.substr(digits, semicolon - digits);
+                    char* endPointer = 0;
+                    unsigned long code = std::strtoul(number.c_str(), &endPointer, hex ? 16 : 10);
+                    if (endPointer && *endPointer == '\0' && code > 0 && code <= 0x10FFFF) {
+                        appendUtf8(output, code);
+                        i = semicolon + 1;
+                        continue;
+                    }
+                }
+            }
         }
         output += html[i++];
     }
@@ -165,9 +202,26 @@ std::string trim(const std::string& value) {
 
 // Splits raw text into header lines and body at the first blank line.
 // Folded header lines (starting with space/tab) are joined.
+std::string findHeader(const EmailHeader headers[], int count,
+                       const std::string& name);
+
+// Mail from big providers can carry dozens of X- headers before From or
+// Content-Type, so the last slots are kept for the headers the checks use.
+bool importantHeader(const std::string& name) {
+    const char* names[] = {"from", "reply-to", "subject", "sender", "return-path",
+                           "content-type", "content-transfer-encoding",
+                           "content-disposition", "authentication-results",
+                           "received-spf", "mime-version"};
+    for (int i = 0; i < 11; ++i)
+        if (name == names[i]) return true;
+    return false;
+}
+
 size_t readHeaders(const std::string& raw, EmailHeader headers[], int maxHeaders,
                    int& count) {
+    const int RESERVED = 16;
     count = 0;
+    bool lastKept = false;
     size_t position = 0;
     while (position < raw.size()) {
         size_t end = raw.find('\n', position);
@@ -177,16 +231,25 @@ size_t readHeaders(const std::string& raw, EmailHeader headers[], int maxHeaders
             line.erase(line.size() - 1);
         position = end + 1;
         if (line.empty()) return position;                 // body starts here
-        if ((line[0] == ' ' || line[0] == '\t') && count > 0) {
-            headers[count - 1].value += " " + trim(line);
+        if (line[0] == ' ' || line[0] == '\t') {
+            // continuation of the previous header, only if that one was kept
+            if (lastKept && count > 0) headers[count - 1].value += " " + trim(line);
             continue;
         }
         size_t colon = line.find(':');
+        lastKept = false;
         if (colon == std::string::npos || colon == 0) continue;
-        if (count < maxHeaders) {
-            headers[count].name = lower(trim(line.substr(0, colon)));
+        std::string name = lower(trim(line.substr(0, colon)));
+        // the reserved slots hold only the first of each important header,
+        // so repeating one (70 x MIME-Version) cannot use them up
+        bool room = count < maxHeaders - RESERVED ||
+                    (count < maxHeaders && importantHeader(name) &&
+                     findHeader(headers, count, name).empty());
+        if (room) {
+            headers[count].name = name;
             headers[count].value = trim(line.substr(colon + 1));
             ++count;
+            lastKept = true;
         }
     }
     return raw.size();
@@ -222,6 +285,33 @@ std::string headerParam(const std::string& header, const std::string& name) {
     return "";
 }
 
+// filename="a.pdf", filename*=UTF-8''a.pdf.exe (RFC 2231, used by Gmail
+// and Outlook), filename*0=..., or an encoded word =?UTF-8?B?...?=
+std::string attachmentName(const std::string& header, const std::string& name) {
+    std::string value = headerParam(header, name);
+    if (value.empty()) {
+        std::string extended = headerParam(header, name + "*");
+        if (extended.empty()) extended = headerParam(header, name + "*0*");
+        if (extended.empty()) extended = headerParam(header, name + "*0");
+        size_t quote = extended.find('\'');
+        size_t second = quote == std::string::npos ? std::string::npos : extended.find('\'', quote + 1);
+        if (second != std::string::npos) extended = extended.substr(second + 1);
+        std::string decoded;
+        for (size_t i = 0; i < extended.size(); ++i) {
+            if (extended[i] == '%' && i + 2 < extended.size() &&
+                std::isxdigit(static_cast<unsigned char>(extended[i + 1])) &&
+                std::isxdigit(static_cast<unsigned char>(extended[i + 2]))) {
+                decoded += static_cast<char>(std::strtol(extended.substr(i + 1, 2).c_str(), 0, 16));
+                i += 2;
+            } else {
+                decoded += extended[i];
+            }
+        }
+        value = decoded;
+    }
+    return emailtools::decodeEncodedWords(value);
+}
+
 std::string domainOf(const std::string& address) {
     size_t at = address.rfind('@');
     if (at == std::string::npos) return "";
@@ -250,9 +340,27 @@ void parseAddress(const std::string& header, std::string& name,
 
 void parsePart(const std::string& raw, ParsedEmail& email, int depth);
 
+bool dangerousName(const std::string& name) {
+    return attachments::hasDoubleExtension(name) || attachments::isRisky(name);
+}
+
 void addAttachment(ParsedEmail& email, const std::string& name) {
-    if (name.empty() || email.attachmentCount >= ParsedEmail::MAX_ATTACHMENTS) return;
-    email.attachments[email.attachmentCount++] = lower(decodeEncodedWords(name));
+    if (name.empty()) return;
+    ++email.attachmentsSeen;
+    std::string clean = lower(decodeEncodedWords(name));
+    if (email.attachmentCount < ParsedEmail::MAX_ATTACHMENTS) {
+        email.attachments[email.attachmentCount++] = clean;
+        return;
+    }
+    // list full: a dangerous name takes the place of a harmless one, so 20
+    // harmless attachments in front cannot hide it
+    if (!dangerousName(clean)) return;
+    for (int i = email.attachmentCount - 1; i >= 0; --i) {
+        if (!dangerousName(email.attachments[i])) {
+            email.attachments[i] = clean;
+            return;
+        }
+    }
 }
 
 void parseBody(const std::string& body, const EmailHeader headers[], int count,
@@ -263,14 +371,18 @@ void parseBody(const std::string& body, const EmailHeader headers[], int count,
                                             "content-transfer-encoding"));
     std::string disposition = findHeader(headers, count, "content-disposition");
 
-    std::string filename = headerParam(disposition, "filename");
-    if (filename.empty()) filename = headerParam(type, "name");
+    std::string filename = attachmentName(disposition, "filename");
+    if (filename.empty()) filename = attachmentName(type, "name");
     if (!filename.empty() || lower(disposition).find("attachment") == 0) {
         addAttachment(email, filename.empty() ? std::string("(unnamed)") : filename);
         return;
     }
 
-    if (typeLower.find("multipart/") == 0 && depth < 4) {
+    if (typeLower.find("multipart/") == 0 && depth >= 8) {
+        email.tooDeep = true;
+        return;
+    }
+    if (typeLower.find("multipart/") == 0) {
         std::string boundary = headerParam(type, "boundary");
         if (boundary.empty()) return;
         std::string marker = "--" + boundary;
@@ -313,15 +425,45 @@ std::string linkTextMismatch(const std::string& html) {
     std::string lowered = lower(html);
     size_t position = 0;
     while ((position = lowered.find("<a", position)) != std::string::npos) {
+        // only <a ...>, not <abbr> or <article>
+        if (position + 2 >= lowered.size() ||
+            std::string(" \t\r\n").find(lowered[position + 2]) == std::string::npos) {
+            position += 2;
+            continue;
+        }
         size_t tagEnd = lowered.find('>', position);
         if (tagEnd == std::string::npos) break;
         std::string tag = html.substr(position, tagEnd - position);
+        // href = "x" is valid HTML too: drop spaces around '='
+        std::string compact;
+        for (size_t k = 0; k < tag.size(); ++k) {
+            if (tag[k] == '=') {
+                while (!compact.empty() && (compact[compact.size() - 1] == ' ' ||
+                       compact[compact.size() - 1] == '\t' || compact[compact.size() - 1] == '\n' ||
+                       compact[compact.size() - 1] == '\r'))
+                    compact.erase(compact.size() - 1);
+                compact += '=';
+                while (k + 1 < tag.size() && (tag[k + 1] == ' ' || tag[k + 1] == '\t' ||
+                       tag[k + 1] == '\n' || tag[k + 1] == '\r'))
+                    ++k;
+            } else {
+                compact += tag[k];
+            }
+        }
+        tag = compact;
         std::string href = headerParam(" " + tag.substr(2), "href");
+        if (href.empty()) {            // <a name=x>: look inside it, not past it
+            position = tagEnd + 1;
+            continue;
+        }
         size_t close = lowered.find("</a>", tagEnd);
-        if (close == std::string::npos) break;
+        size_t nextAnchor = lowered.find("<a ", tagEnd);
+        if (close == std::string::npos) close = nextAnchor;
+        else if (nextAnchor != std::string::npos && nextAnchor < close) close = nextAnchor;
+        if (close == std::string::npos) close = lowered.size();
         std::string shown = trim(stripHtml(html.substr(tagEnd + 1, close - tagEnd - 1)));
-        position = close + 4;
-        if (href.empty() || shown.empty() || shown.find(' ') != std::string::npos)
+        position = close;
+        if (shown.empty() || shown.find(' ') != std::string::npos)
             continue;
         if (shown.find('.') == std::string::npos) continue;
         std::string shownHost = urltools::extractHost(shown);
@@ -453,6 +595,33 @@ AnalysisResult EmailDetector::analyze(const std::string& input) const {
         }
     }
 
+    // A message has one From and one Content-Type; a second one is a known
+    // trick, because mail apps differ in which one they show or use.
+    {
+        const char* single[] = {"from", "content-type", "subject", "reply-to"};
+        for (int k = 0; k < 4; ++k) {
+            int seen = 0;
+            for (int i = 0; i < email.headerCount; ++i)
+                if (email.headers[i].name == single[k]) ++seen;
+            if (seen > 1) {
+                result.score += k == 0 ? 4 : 2;
+                addIndicator(result, std::string("the email has ") + (seen == 2 ? "two" : "several") +
+                                     " " + single[k] + " headers (mail apps may show a different one)");
+            }
+        }
+    }
+
+    if (email.attachmentsSeen > email.attachmentCount) {
+        std::ostringstream note;
+        note << email.attachmentsSeen << " attachments; only " << email.attachmentCount
+             << " are listed (dangerous ones first)";
+        addIndicator(result, note.str());
+    }
+    if (email.tooDeep) {
+        result.score += 4;
+        addIndicator(result, "parts nested more than 8 levels deep were not read");
+    }
+
     // 7. Urgency / sensitive-information phrases
     std::string text = lower(email.subject + " " + email.bodyText());
     for (size_t i = 0; i < text.size(); ++i)
@@ -465,23 +634,37 @@ AnalysisResult EmailDetector::analyze(const std::string& input) const {
     }
 
     // 8. Every link (href values and plain-text links) through the URL check
-    std::string linkSource = lower(email.plainText + " " + email.htmlText);
+    // links keep their case: exact blocklist entries (Google Forms, short
+    // links) have case-sensitive paths
+    std::string linkSource = email.plainText + " " + email.htmlText;
     for (size_t i = 0; i < linkSource.size(); ++i)
         if (linkSource[i] == '"' || linkSource[i] == '\'') linkSource[i] = ' ';
+    std::string linkLower = lower(linkSource);
     URLDetector urlDetector;
     AnalysisResult worst;
     std::string worstLink;
     size_t position = 0;
+    // each different link once (the whole link: user info, backslashes and
+    // paths all count), so repeating harmless links cannot hide one
+    const int MAX_LINKS = 5000;
+    HashMap seenLinks(256);
     int checked = 0;
-    while (position != std::string::npos && checked < 40) {
-        std::string link = urltools::nextLink(linkSource, position);
+    bool tooMany = false;
+    while (position != std::string::npos) {
+        std::string link = urltools::nextLink(linkSource, linkLower, position);
         if (link.empty()) break;
+        if (!seenLinks.insert(link, 1)) continue;
+        if (checked >= MAX_LINKS) { tooMany = true; break; }
         ++checked;
         AnalysisResult url = urlDetector.analyze(link);
         if (url.succeeded && url.score > worst.score) {
             worst = url;
             worstLink = urltools::extractHost(link);
         }
+    }
+    if (tooMany) {
+        result.score += 4;
+        addIndicator(result, "more than 5000 different links; the rest were not checked");
     }
     if (worst.score > 0) {
         result.score += worst.score;

@@ -8,7 +8,8 @@
     "dev": "electron .",
     "eval": "node --env-file-if-exists=.env tests/ai-eval.js",
     "dist": "build.bat && electron-builder --win nsis",
-    "smoke": "electron tests/desktop-smoke.js"
+    "smoke": "electron tests/desktop-smoke.js",
+    "test:sync": "node tests/store-sync.js"
   },
   "engines": {
     "node": ">=22.9.0"

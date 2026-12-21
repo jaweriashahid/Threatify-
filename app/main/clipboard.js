@@ -55,7 +55,7 @@ async function tick() {
       const moduleName = worthChecking(text);
       if (!moduleName) return;
       const input = moduleName === "url" ? text.trim() : text;
-      const result = await checks.analyzeText(moduleName, input, { source: "clipboard", mode });
+      const result = await checks.analyzeText(moduleName, input, { source: "clipboard", mode, private: mode === "local" });
       if (result.succeeded) notify(result);
       return;
     }
@@ -65,7 +65,7 @@ async function tick() {
       const digest = hash(png);
       if (digest === lastHash) return;
       lastHash = digest;
-      const result = await image.analyzeImage(png, "image/png", { source: "clipboard", mode: mode || undefined });
+      const result = await image.analyzeImage(png, "image/png", { source: "clipboard", mode: mode || undefined, private: mode === "local" });
       if (result.succeeded) notify(result);
     }
   } catch (error) {

@@ -14,7 +14,7 @@ let imageType = "";
 function escapeHtml(value) {
   const element = document.createElement("div");
   element.textContent = value == null ? "" : String(value);
-  return element.innerHTML;
+  return element.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 function toast(message) {
@@ -38,7 +38,8 @@ async function busy(button, task) {
 }
 
 function riskClass(risk) {
-  return String(risk || "clean").toLowerCase();
+  const value = String(risk || "clean").toLowerCase();
+  return ["clean", "low", "medium", "high"].includes(value) ? value : "clean";
 }
 
 function formatDate(value) {

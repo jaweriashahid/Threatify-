@@ -29,13 +29,40 @@ bool readFile(const std::string& path, std::string& content) {
     std::ostringstream buffer;
     buffer << in.rdbuf();
     content = buffer.str();
-    // wevtutil output redirected by cmd can be UTF-16LE: keep the ASCII bytes
+    // UTF-16LE (with a byte order mark), e.g. a log saved from PowerShell:
+    // convert to UTF-8 so names such as "José" survive
     if (content.size() >= 2 && static_cast<unsigned char>(content[0]) == 0xFF &&
         static_cast<unsigned char>(content[1]) == 0xFE) {
-        std::string narrow;
-        for (size_t i = 2; i + 1 < content.size(); i += 2)
-            narrow += content[i + 1] == 0 ? content[i] : '?';
-        content = narrow;
+        std::string utf8;
+        for (size_t i = 2; i + 1 < content.size(); i += 2) {
+            unsigned long code = static_cast<unsigned char>(content[i]) |
+                (static_cast<unsigned long>(static_cast<unsigned char>(content[i + 1])) << 8);
+            if (code >= 0xD800 && code <= 0xDBFF && i + 3 < content.size()) {
+                unsigned long low = static_cast<unsigned char>(content[i + 2]) |
+                    (static_cast<unsigned long>(static_cast<unsigned char>(content[i + 3])) << 8);
+                if (low >= 0xDC00 && low <= 0xDFFF) {
+                    code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                    i += 2;
+                }
+            }
+            if (code >= 0xD800 && code <= 0xDFFF) code = 0xFFFD;     // broken pair
+            if (code < 0x80) {
+                utf8 += static_cast<char>(code);
+            } else if (code < 0x800) {
+                utf8 += static_cast<char>(0xC0 | (code >> 6));
+                utf8 += static_cast<char>(0x80 | (code & 0x3F));
+            } else if (code < 0x10000) {
+                utf8 += static_cast<char>(0xE0 | (code >> 12));
+                utf8 += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+                utf8 += static_cast<char>(0x80 | (code & 0x3F));
+            } else {
+                utf8 += static_cast<char>(0xF0 | (code >> 18));
+                utf8 += static_cast<char>(0x80 | ((code >> 12) & 0x3F));
+                utf8 += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+                utf8 += static_cast<char>(0x80 | (code & 0x3F));
+            }
+        }
+        content = utf8;
     }
     if (content.size() >= 3 && static_cast<unsigned char>(content[0]) == 0xEF &&
         static_cast<unsigned char>(content[1]) == 0xBB &&

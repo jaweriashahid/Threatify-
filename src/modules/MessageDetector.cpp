@@ -39,9 +39,12 @@ AnalysisResult MessageDetector::analyze(const std::string& input) const {
     int highestUrlScore = 0;
     std::string highestUrlIndicators[10];
     int highestUrlIndicatorCount = 0;
+    std::string original = input;
+    for (size_t i = 0; i < original.size(); ++i)
+        if (original[i] == '\n' || original[i] == '\r' || original[i] == '\t') original[i] = ' ';
     size_t position = 0;
     while (position != std::string::npos) {
-        std::string link = urltools::nextLink(text, position);
+        std::string link = urltools::nextLink(original, text, position);
         if (link.empty()) break;
         AnalysisResult url = urlDetector.analyze(link);
         if (url.succeeded && url.score > highestUrlScore) {

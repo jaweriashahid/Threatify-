@@ -1,6 +1,7 @@
 // Reads logon events (4624 success, 4625 failure) from the Windows
 // Security log. Only administrators may read that log, so just this one
 // step asks for permission (UAC); the app itself does not run as admin.
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
@@ -40,9 +41,12 @@ function readIfExists(file) {
 }
 
 // "Success and Failure" | "Success" | "Failure" | "No Auditing" (English);
-// other languages are reported as unknown rather than guessed.
+// other languages are reported as unknown rather than guessed. auditpol
+// prints the category ("Logon/Logoff") on its own line before the
+// subcategory line that holds the setting, so take the setting line.
 function auditStatus(text) {
-  const line = text.split(/\r?\n/).find((item) => /logon|anmeld|connexion|inicio/i.test(item)) || text;
+  const lines = String(text).split(/\r?\n/);
+  const line = lines.find((item) => /success|failure|no auditing/i.test(item) && !/^\s*category/i.test(item)) || "";
   if (/success and failure/i.test(line)) return "success-and-failure";
   if (/failure/i.test(line)) return "failure";
   if (/success/i.test(line)) return "success-only";
@@ -50,31 +54,100 @@ function auditStatus(text) {
   return "unknown";
 }
 
-async function analyzeFile(xmlFile, extra = {}) {
+// wevtutil is asked for the newest LIVE_LIMIT logon events; say so when
+// that limit was reached, so older events are not assumed to be checked.
+const LIVE_LIMIT = 2000;
+
+async function analyzeFile(xmlFile, extra = {}, limited = false) {
   const reply = await engine.request("analyze-login-events", xmlFile, 120000);
+  if (limited && reply && reply.succeeded !== false) {
+    let events = 0;
+    try { events = (fs.readFileSync(xmlFile, "utf8").match(/<Event[ >]/g) || []).length; } catch {}
+    if (events >= LIVE_LIMIT) {
+      const note = `only the newest ${LIVE_LIMIT.toLocaleString("en-US")} logon events were read; older ones were not checked`;
+      reply.indicators = [note, ...(reply.indicators || [])].slice(0, 10);
+    }
+  }
   return { ...reply, ...extra };
+}
+
+// The administrator step is one PowerShell command passed inline
+// (-EncodedCommand), so there is no script file another program could
+// swap while the permission prompt is open. It writes only inside a folder
+// it creates itself under C:\Windows\Temp, whose parents ordinary users
+// cannot replace with links. If that folder already exists (someone made
+// it first, maybe as a link) it stops before writing anything. The folder
+// is locked to Administrators and SYSTEM, plus read and delete (and
+// file attributes, which Node needs to delete) for the
+// user who started the scan, so nothing can be swapped inside it.
+function elevatedScript(dir, userSid) {
+  const quoted = dir.replace(/'/g, "''");
+  if (!/^S-1-[0-9-]+$/.test(userSid)) throw new Error("bad user SID");
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `$d = '${quoted}'`,
+    // New-Item fails when anything already has this name
+    "try { $null = New-Item -ItemType Directory -Path $d } catch { exit 3 }",
+    "if (([IO.DirectoryInfo]$d).Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 3 }",
+    "$acl = New-Object System.Security.AccessControl.DirectorySecurity",
+    "$acl.SetAccessRuleProtection($true, $false)",
+    "$all = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'",
+    "$none = [System.Security.AccessControl.PropagationFlags]::None",
+    "$allow = [System.Security.AccessControl.AccessControlType]::Allow",
+    "foreach ($sid in 'S-1-5-18','S-1-5-32-544') { $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', $all, $none, $allow))) }",
+    `$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier('${userSid}')), 'ReadAndExecute, Delete, WriteAttributes', $all, $none, $allow)))`,
+    "([IO.DirectoryInfo]$d).SetAccessControl($acl)",
+    `Start-Process -FilePath wevtutil.exe -ArgumentList 'qe','Security','/q:"${QUERY}"','/f:xml','/rd:true','/c:${LIVE_LIMIT}' ` +
+      "-RedirectStandardOutput (Join-Path $d 'logons.xml') -RedirectStandardError (Join-Path $d 'error.txt') -NoNewWindow -Wait",
+    `Start-Process -FilePath auditpol.exe -ArgumentList '/get','/subcategory:${LOGON_AUDIT_GUID}' ` +
+      "-RedirectStandardOutput (Join-Path $d 'audit.txt') -NoNewWindow -Wait",
+  ].join("\n");
+}
+
+function encoded(script) {
+  return Buffer.from(script, "utf16le").toString("base64");
+}
+
+async function currentUserSid() {
+  // full path: Git for Windows puts its own whoami on some PATHs
+  const whoami = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "whoami.exe");
+  const out = await run(whoami, ["/user", "/fo", "csv", "/nh"], 15000);
+  const match = /"(S-1-[0-9-]+)"/.exec(out);
+  if (!match) throw new Error("could not read the Windows user id");
+  return match[1];
 }
 
 async function scanLive() {
   fs.mkdirSync(workDir, { recursive: true });
-  const xmlFile = path.join(workDir, "logons.xml");
-  const auditFile = path.join(workDir, "audit.txt");
-  const errorFile = path.join(workDir, "error.txt");
-  const script = path.join(workDir, "scan.cmd");
-  for (const file of [xmlFile, auditFile, errorFile]) fs.rmSync(file, { force: true });
+  // older versions kept scan folders here
+  for (const name of fs.readdirSync(workDir)) {
+    if (name.startsWith("scan-") || name === "scan.cmd") fs.rmSync(path.join(workDir, name), { recursive: true, force: true });
+  }
+  let userSid;
+  try {
+    userSid = await currentUserSid();
+  } catch (error) {
+    return { succeeded: false, errorMessage: `Could not start the log reader: ${error.message}` };
+  }
+  const windowsTemp = path.join(process.env.SystemRoot || "C:\\Windows", "Temp");
+  const dir = path.join(windowsTemp, `threatify-scan-${crypto.randomBytes(12).toString("hex")}`);
+  try {
+    return await scanInto(dir, userSid);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2 });
+  }
+}
 
-  fs.writeFileSync(script, [
-    "@echo off",
-    `wevtutil qe Security /q:"${QUERY}" /f:xml /rd:true /c:2000 > "%~dp0logons.xml" 2> "%~dp0error.txt"`,
-    `auditpol /get /subcategory:${LOGON_AUDIT_GUID} > "%~dp0audit.txt" 2>&1`,
-    "",
-  ].join("\r\n"));
+async function scanInto(dir, userSid) {
+  const xmlFile = path.join(dir, "logons.xml");
+  const auditFile = path.join(dir, "audit.txt");
+  const errorFile = path.join(dir, "error.txt");
 
-  const quoted = script.replace(/'/g, "''");
   try {
     await run("powershell.exe", [
       "-NoProfile", "-NonInteractive", "-Command",
-      `Start-Process -FilePath '${quoted}' -Verb RunAs -Wait -WindowStyle Hidden`,
+      "Start-Process -FilePath powershell.exe -Verb RunAs -Wait -WindowStyle Hidden " +
+        `-ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded(elevatedScript(dir, userSid))}'`,
     ]);
   } catch (error) {
     const text = `${error.message} ${error.stderr || ""}`;
@@ -94,7 +167,7 @@ async function scanLive() {
   return analyzeFile(xmlFile, {
     source: "eventlog",
     audit: auditStatus(readIfExists(auditFile)),
-  });
+  }, true);
 }
 
 // .xml exported with wevtutil, or a saved .evtx log (no admin needed)
@@ -102,11 +175,13 @@ async function importFile(file) {
   if (/\.evtx$/i.test(file)) {
     fs.mkdirSync(workDir, { recursive: true });
     const xmlFile = path.join(workDir, "imported.xml");
-    const xml = await run("wevtutil.exe", ["qe", file, "/lf:true", `/q:${QUERY}`, "/f:xml"]);
+    // newest 2,000 events, like the live scan; a full Security log can
+    // be larger than the output buffer
+    const xml = await run("wevtutil.exe", ["qe", file, "/lf:true", `/q:${QUERY}`, "/f:xml", "/rd:true", `/c:${LIVE_LIMIT}`]);
     fs.writeFileSync(xmlFile, xml);
-    return analyzeFile(xmlFile, { source: "import", audit: "not-checked" });
+    return analyzeFile(xmlFile, { source: "import", audit: "not-checked" }, true);
   }
   return analyzeFile(file, { source: "import", audit: "not-checked" });
 }
 
-module.exports = { auditStatus, importFile, init, scanLive };
+module.exports = { auditStatus, elevatedScript, importFile, init, scanLive };

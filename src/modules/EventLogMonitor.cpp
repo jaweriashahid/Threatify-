@@ -211,6 +211,20 @@ AnalysisResult EventLogMonitor::analyze(const std::string& input,
     LogonEvent* events = new LogonEvent[MAX_EVENTS];
     int count = parseEvents(input, events, MAX_EVENTS);
 
+    // say so when a big export was cut (exports made with /rd:true list
+    // the newest events first, so those are the ones kept)
+    long total = 0;
+    for (size_t at = input.find("<Event "); at != std::string::npos; at = input.find("<Event ", at + 7))
+        ++total;
+    bool cut = count == MAX_EVENTS && total > MAX_EVENTS;
+    if (cut) {
+        // added first, so it is never pushed out by the 10-indicator limit
+        std::ostringstream note;
+        note << "only the first " << MAX_EVENTS << " of " << total
+             << " events in the file were read";
+        addIndicator(result, note.str());
+    }
+
     // wevtutil /rd:true gives newest first: reverse, then insertion sort
     // so the sliding window always sees events in time order.
     if (count > 1 && events[0].time > events[count - 1].time) {

@@ -164,6 +164,49 @@ int main() {
     CHECK(loginResult.score >= 6, "login handles midnight rollover");
 
     URLDetector url;
+    CHECK(url.analyze("http://paypal.com:443@evil.com/").score >= 4,
+          "brand before @ is at least Medium");
+    CHECK(url.analyze("https://www.google.com@login-check.top/").score >= 4,
+          "address before @ is at least Medium");
+    CHECK(url.analyze("ftp://anonymous@files.example.org/").score == 3,
+          "plain user name before @ stays Low");
+    const char* attacks[] = {
+        "http://45.33.32.156/paypal/login", "http://3232235777/login",
+        "http://0x7f000001/x", "https://xn--80ak6aa92e.com/",
+        "micros0ft-login.com", "faceb00k-login.tk",
+        "login-microsoftonline.com.ru", "appleid.apple.com.verify.cn",
+        "http://\xd0\xb0\xd1\x80\xd1\x80\xd3\x8f\xd0\xb5.com/",  // Cyrillic "apple"
+        "http://paypal-verify.s3.amazonaws.com/", "http://paypal-secure.googleusercontent.com",
+        "https://jazzcash-login.s3.amazonaws.com/", "pay-pal-login.com",
+        "micro-soft-login.com", "easy-paisa.com", "jazz-cash-verify.com",
+        "meezan-bank-login.xyz", "meezan-online.com",
+        "appleid-locked.com", "applesupport.com", "hblmobile.com", "rnicrosoft-login.com",
+        "https://paypal.co", "http://010.010.010.010/login", "http://8.8.2056/",
+        "http://evil-site.com\\@paypal.com"
+    };
+    for (int i = 0; i < 26; ++i)
+        CHECK(url.analyze(attacks[i]).score >= 4, std::string("attack is at least Medium: ") + attacks[i]);
+    const char* genuine[] = {
+        "https://www.google-analytics.com/collect", "https://login.microsoftonline.com/x",
+        "https://s3.amazonaws.com/b/f", "https://lh3.googleusercontent.com/a",
+        "https://appleid.apple.com", "https://www.google.com.pk", "https://pineapple.com",
+        "http://192.168.1.1/login", "https://www.daraz.pk", "https://www.nadra.gov.pk",
+        "https://storage.googleapis.com/b/f", "https://fonts.googleapis.com/css",
+        "https://www.meezanbank.com/", "https://my-blog.s3.amazonaws.com/x",
+        "https://www.amazon.ca", "https://www.google.co.uk", "https://blog.google",
+        "https://microsoft.sharepoint.com/teams/x", "https://facebook.github.io/react",
+        "https://www.applebees.com", "http://paypal.com\\login",
+        "https://ec2-1-2-3-4.compute-1.amazonaws.com"
+    };
+    for (int i = 0; i < 22; ++i)
+        CHECK(url.analyze(genuine[i]).score == 0, std::string("genuine site is clean: ") + genuine[i]);
+    {
+        AnalysisResult slash = url.analyze("https://evil.com\\@paypal.com");
+        bool opensEvil = false;
+        for (int i = 0; i < slash.indicatorCount; ++i)
+            if (slash.indicators[i] == "backslash in the address: it opens evil.com") opensEvil = true;
+        CHECK(slash.score >= 4 && opensEvil, "backslash URL names the real destination");
+    }
     CHECK(url.analyze("http://paypa1.com").flagged,
           "URL catches leetspeak");
     CHECK(url.analyze("http://paypal-secure-login.com").flagged,
@@ -262,6 +305,14 @@ int main() {
           "blocklist does not flag shared hosts");
     CHECK(list.check("https://docs.google.com/forms/d/phish123") == 2,
           "blocklist exact match on shared host");
+    for (int i = 0; i < 5; ++i)
+        list.addUrl(std::string("https://busy-host.example/page") + static_cast<char>('0' + i));
+    CHECK(list.check("https://busy-host.example/other") == 1,
+          "phishing host with many listed URLs still matches by host");
+    CHECK(list.check("https://busy-host.example/page3") == 2,
+          "listed URL on a busy host still matches exactly");
+    list.addUrl("https://linktr.ee/scam");
+    CHECK(list.check("https://linktr.ee/nasa") == 0, "linktr.ee is a shared host");
     sharedBlocklist().addUrl("http://listed-phish.example/x");
     AnalysisResult listed = url.analyze("http://listed-phish.example/x");
     CHECK(listed.score >= 8 && listed.riskLevel == "High", "URL check uses blocklist");
@@ -313,6 +364,39 @@ int main() {
 
     // ---- desktop helper protocol ----
     CHECK(serve::unescapeArgument("a\\nb\\tc\\\\d") == "a\nb\tc\\d", "serve unescape");
+    {
+        // UTF-16LE log with a non-ASCII user name
+        std::string xml = readFile("tests\\data\\security_sample.xml");
+        size_t at = xml.find(">student<");
+        xml.replace(at + 1, 7, "Jos\xc3\xa9");
+        std::string utf16 = "\xff\xfe";
+        for (size_t i = 0; i < xml.size(); ++i) {
+            unsigned char c = static_cast<unsigned char>(xml[i]);
+            if (c == 0xC3 && i + 1 < xml.size()) {          // only "é" is non-ASCII here
+                unsigned char next = static_cast<unsigned char>(xml[++i]);
+                utf16 += static_cast<char>(((c & 0x1F) << 6) | (next & 0x3F));
+                utf16 += '\0';
+            } else {
+                utf16 += xml[i];
+                utf16 += '\0';
+            }
+        }
+        std::ofstream out("tests\\utf16-test.xml", std::ios::binary);
+        out << utf16;
+        out.close();
+        std::string reply16 = serve::handle("u16", "analyze-login-events", "tests\\utf16-test.xml");
+        CHECK(reply16.find("Jos\xc3\xa9") != std::string::npos, "UTF-16 log keeps non-ASCII user names");
+        std::remove("tests\\utf16-test.xml");
+
+        // more events than the parser keeps: the result says so
+        std::string one = xml.substr(0, xml.find('\n') + 1);
+        std::ofstream big("tests\\big-test.xml", std::ios::binary);
+        for (int i = 0; i < 6000; ++i) big << one;
+        big.close();
+        std::string replyBig = serve::handle("big", "analyze-login-events", "tests\\big-test.xml");
+        CHECK(replyBig.find("only the first 5000 of 6000 events") != std::string::npos, "cut-off is reported");
+        std::remove("tests\\big-test.xml");
+    }
     std::string reply = serve::handle("7", "analyze-url", "http://paypa1.com");
     CHECK(reply.find("\"id\":\"7\"") != std::string::npos &&
           reply.find("lookalike of paypal.com") != std::string::npos, "serve analyze-url");

@@ -36,7 +36,10 @@ std::string brandNamedIn(const std::string& text);
 std::string brandDomain(const std::string& label);
 // next http(s):// or www. link at or after position; position moves past it
 // (npos when there are no more). Text should be lowercase.
-std::string nextLink(const std::string& text, size_t& position);
+// Next link in text from position: http(s)://..., www.... or a bare domain
+// with a common ending (paypa1.com/login). lowered is lower(text), same
+// length; the link is returned with its original case.
+std::string nextLink(const std::string& text, const std::string& lowered, size_t& position);
 
 }
 

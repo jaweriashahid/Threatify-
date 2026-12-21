@@ -15,8 +15,9 @@ tray, a second PC or the network.
 
 ## Desktop app (`npm run dev`)
 
-- **Logins on this PC → Scan now.** Windows asks for administrator
-  permission. Accept: a timeline appears. Refuse: a clear message, no crash.
+- **Logins on this PC → Scan this PC's sign-ins.** Windows asks for
+  administrator permission for "Windows PowerShell"; the app itself keeps
+  running without admin. Accept: a timeline appears. Refuse: a clear message, no crash.
 - If the scan says failed sign-ins are not recorded, run the `auditpol`
   line it shows in an administrator terminal, lock the PC, type a wrong
   password 5 times, sign in, scan again: expect a burst row.
@@ -32,8 +33,9 @@ tray, a second PC or the network.
   in another program: a Windows notification appears within 2 seconds.
   Copy the same text again: no second notification. Copy a normal
   sentence: nothing.
-- **Start with Windows:** turn it on, sign out and back in to Windows: the
-  app starts hidden in the tray.
+- **Start with Windows:** only works in the installed app (`npm run dist`),
+  not under `npm run dev`. Turn it on, sign out and back in to Windows:
+  the app starts hidden in the tray.
 - **Blocklists:** Settings → Download lists now; the count updates.
   Turn Wi-Fi off and restart: the last downloaded lists still load.
 

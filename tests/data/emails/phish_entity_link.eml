@@ -1,0 +1,7 @@
+From: "PayPal" <service@pp-notice.example>
+To: you@example.com
+Subject: Your account notice
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+
+<p>Please review your account:</p><a href="http://evil.example.ru/login">www&#46;paypal&#x2e;com</a>

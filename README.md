@@ -10,11 +10,11 @@ opinion. Warnings can sync to a Supabase account.
 
 | Screen | How |
 |---|---|
-| Link | Lookalikes of 12 brands by edit distance (`paypa1.com`), `user@host` tricks, punycode hosts, brand names inside other domains. Also checks a blocklist of known phishing links (OpenPhish, plus URLhaus with a free key) held in a C++ hash table, and the domain's age from RDAP: under 30 days is suspicious. |
-| Message | 40 pressure/money phrases (24 English, 16 Roman Urdu such as "otp bhej", "account band ho", "verify karein"), plus every link inside. Urdu script needs Gemini. |
-| Email (`.eml`) | Display-name spoofing, lookalike sender domain, Reply-To mismatch, SPF/DKIM/DMARC results, link text that hides a different link, `invoice.pdf.exe` double extensions, risky attachments. |
+| Link | Lookalikes of 12 brands by edit distance (`paypa1.com`, `micros0ft-login.com`), brand names inside other domains (`appleid.apple.com.verify.cn`, `pay-pal-login.com`, `paypal-verify.s3.amazonaws.com`), short brands glued to scam words (`appleid-locked.com`, `hblmobile.com`), `rn` for `m` (`rnicrosoft-login.com`), a real-looking address before `@` or after a backslash, raw IP addresses in any form browsers accept (`010.010.010.010`, `0x7f000001`), punycode and non-Latin letters (`аррӏе.com`). Also checks a blocklist of known phishing links (OpenPhish, plus URLhaus with a free key) held in a C++ hash table, and the domain's age from the registry's RDAP service (found through IANA's bootstrap list): under 30 days is suspicious. Registries without RDAP, such as `.pk`, and zones run by someone else, such as `.ac.uk`, give "age unknown" and no points. The brands' own country domains (`amazon.de`, `google.co.uk`, `blog.google`) are trusted, except typo and free endings such as `.co`, `.cm` and `.tk`. Brands outside the 12, brand names only in the path (`sites.google.com/view/paypal-login`) and open redirects on real sites are not caught by the rules; ordinary words that contain a brand (`amazonia.org`) score Medium. |
+| Message | 40 pressure/money phrases (24 English, 16 Roman Urdu such as "otp bhej", "account band ho", "verify karein"), plus every link inside, also links written without `http` (`paypa1.com/login`) when they end in a common domain ending. Urdu script needs Gemini. |
+| Email (`.eml`) | Display-name spoofing, lookalike sender domain, Reply-To mismatch, a second From or Content-Type header, SPF/DKIM/DMARC results, link text that hides a different link, `invoice.pdf.exe` double extensions, risky attachments. Every different link is checked (up to 5,000; more adds a Medium warning), and a dangerous attachment is listed even after 20 harmless ones. |
 | Screenshot / QR | QR codes decoded on the PC (jsQR) and their link checked. Text read by Gemini, or by tesseract.js offline, then checked like a message. |
-| Logins on this PC | Windows Security log events 4624/4625: 5+ wrong passwords in 10 minutes, password spraying (5+ user names from one address), remote desktop attempts, success right after failures. |
+| Logins on this PC | Windows Security log events 4624/4625: 5+ wrong passwords in 10 minutes, password spraying (5+ user names from one address), remote desktop attempts, success right after failures. The scan and `.evtx` import read the newest 2,000 logon events (service logons count too) and say so when that limit was reached; `.xml` files are read up to 5,000 events. |
 | Clipboard watcher | Optional. Notifies about copied links, text or images that score Medium or High. |
 
 Data structures written by hand in `src/core`: a hash map (separate
@@ -68,8 +68,13 @@ there; nothing is downloaded at runtime.
 Warnings are saved on the PC first (`%APPDATA%\threatify\reports.json`)
 and uploaded every minute and after the PC wakes. Retries can't duplicate
 a row (`client_id` is unique). Row-level security limits every user to
-their own rows. Copied clipboard text is only uploaded if you allow it in
-Settings.
+their own rows. Text the clipboard watcher checks is kept on this PC
+unless you allow cloud use in Settings; without it, its link domains are
+also kept out of Supabase (they are still looked up in the public
+registry to get their age). Each Supabase account sees only its own
+history, also when two people use the same PC. Warnings made while nobody
+is signed in belong to no account: they are uploaded to the first account
+that signs in on that PC.
 
 Never put a Supabase service-role key in this app or in `threatify.conf`.
 
@@ -77,6 +82,9 @@ Never put a Supabase service-role key in this app or in `threatify.conf`.
 
 - `tests.exe`: C++ unit tests and labelled data sets (URLs, emails,
   sample Windows logs). Exits 1 on any failure.
+- `npm run test:sync`: the sync logic in `app/main/store.js` against a
+  stand-in cloud (retries, deletes on two PCs, refused rows, sign-out and
+  account switch during a sync).
 - `npm run smoke`: runs the desktop modules inside Electron without a
   window. Covers the engine, blocklist, email, QR, screenshot OCR, event
   log, and history search and sort.
@@ -112,7 +120,12 @@ up from 1 of 8.
 The local model was trained on English text. It does not understand Roman
 Urdu, and it flags ordinary sentences that mention a bank, account or
 password. That is why the app asks Gemini first and caps the local model
-at 2 points for URLs and emails. Gemini's one email false alarm is the
+at 2 points for URLs and emails. Examples from the model on this PC:
+a genuine "Your OTP for HBL login is 482913. Do not share it" comes out
+Medium, while an Urdu-script JazzCash PIN scam and a "Hi mom, new number,
+send Rs 20000 via JazzCash" message come out clean. The clipboard
+watcher uses this model whenever cloud use is off in Settings, so a
+copied bank OTP message can raise a notification there. Gemini's one email false alarm is the
 real Fiverr payment notice (`safe_fiverr_real.eml`).
 
 ## Installer

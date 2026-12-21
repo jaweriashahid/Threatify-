@@ -1,0 +1,80 @@
+X-MS-Exchange-Header-0: v
+X-MS-Exchange-Header-1: v
+X-MS-Exchange-Header-2: v
+X-MS-Exchange-Header-3: v
+X-MS-Exchange-Header-4: v
+X-MS-Exchange-Header-5: v
+X-MS-Exchange-Header-6: v
+X-MS-Exchange-Header-7: v
+X-MS-Exchange-Header-8: v
+X-MS-Exchange-Header-9: v
+X-MS-Exchange-Header-10: v
+X-MS-Exchange-Header-11: v
+X-MS-Exchange-Header-12: v
+X-MS-Exchange-Header-13: v
+X-MS-Exchange-Header-14: v
+X-MS-Exchange-Header-15: v
+X-MS-Exchange-Header-16: v
+X-MS-Exchange-Header-17: v
+X-MS-Exchange-Header-18: v
+X-MS-Exchange-Header-19: v
+X-MS-Exchange-Header-20: v
+X-MS-Exchange-Header-21: v
+X-MS-Exchange-Header-22: v
+X-MS-Exchange-Header-23: v
+X-MS-Exchange-Header-24: v
+X-MS-Exchange-Header-25: v
+X-MS-Exchange-Header-26: v
+X-MS-Exchange-Header-27: v
+X-MS-Exchange-Header-28: v
+X-MS-Exchange-Header-29: v
+X-MS-Exchange-Header-30: v
+X-MS-Exchange-Header-31: v
+X-MS-Exchange-Header-32: v
+X-MS-Exchange-Header-33: v
+X-MS-Exchange-Header-34: v
+X-MS-Exchange-Header-35: v
+X-MS-Exchange-Header-36: v
+X-MS-Exchange-Header-37: v
+X-MS-Exchange-Header-38: v
+X-MS-Exchange-Header-39: v
+X-MS-Exchange-Header-40: v
+X-MS-Exchange-Header-41: v
+X-MS-Exchange-Header-42: v
+X-MS-Exchange-Header-43: v
+X-MS-Exchange-Header-44: v
+X-MS-Exchange-Header-45: v
+X-MS-Exchange-Header-46: v
+X-MS-Exchange-Header-47: v
+X-MS-Exchange-Header-48: v
+X-MS-Exchange-Header-49: v
+X-MS-Exchange-Header-50: v
+X-MS-Exchange-Header-51: v
+X-MS-Exchange-Header-52: v
+X-MS-Exchange-Header-53: v
+X-MS-Exchange-Header-54: v
+X-MS-Exchange-Header-55: v
+X-MS-Exchange-Header-56: v
+X-MS-Exchange-Header-57: v
+X-MS-Exchange-Header-58: v
+X-MS-Exchange-Header-59: v
+X-MS-Exchange-Header-60: v
+X-MS-Exchange-Header-61: v
+X-MS-Exchange-Header-62: v
+X-MS-Exchange-Header-63: v
+X-MS-Exchange-Header-64: v
+From: "PayPal Service" <service@paypa1-billing.com>
+Subject: Invoice attached
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="B1"
+
+--B1
+Content-Type: text/plain
+
+See attached invoice.
+--B1
+Content-Type: application/octet-stream; name="invoice.pdf.exe"
+Content-Disposition: attachment; filename="invoice.pdf.exe"
+
+TVqQAAMAAAAEAAAA
+--B1--
