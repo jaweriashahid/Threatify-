@@ -48,7 +48,13 @@ bool hexDigits(const std::string& text) {
 // Browsers also accept octal (010.0.0.1), hex (0x7f.1), short forms
 // (8.8.2056) and one big number (3232235777); all are tricks in a link.
 int ipKind(const std::string& host) {
-    if (!host.empty() && (host[0] == '[' || host.find(':') != std::string::npos)) return 2;  // IPv6
+    if (!host.empty() && (host[0] == '[' || host.find(':') != std::string::npos)) {   // IPv6
+        std::string bare = host;
+        if (!bare.empty() && bare[0] == '[') bare = bare.substr(1, bare.find(']') == std::string::npos ? std::string::npos : bare.find(']') - 1);
+        if (bare == "::1" || bare.compare(0, 4, "fe80") == 0 || bare.compare(0, 2, "fc") == 0 ||
+            bare.compare(0, 2, "fd") == 0) return 1;                       // loopback / local
+        return 2;
+    }
     int parts[4] = {0, 0, 0, 0};
     int count = 0;
     bool plain = true;
@@ -126,7 +132,7 @@ AnalysisResult URLDetector::analyze(const std::string& input) const {
         std::string rest = backslash == std::string::npos ? "" :
             text.substr(backslash + 1, after == std::string::npos ? std::string::npos : after - backslash - 1);
         if (backslash != std::string::npos && (end == std::string::npos || backslash < end) &&
-            (rest.find('@') != std::string::npos || rest.find('.') != std::string::npos)) {
+            (rest.find('@') != std::string::npos || looksLikeDomain(rest))) {
             result.score += 4;
             addIndicator(result, "backslash in the address: it opens " + host);
         }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <vector>
 
 namespace urltools {
@@ -15,7 +16,7 @@ const std::string BRANDS[BRAND_COUNT] = {
 namespace {
 // Real domains owned by the brands, so a brand name inside them is not a
 // trick. Matches the domain itself and its subdomains.
-const int ALLOW_COUNT = 43;
+const int ALLOW_COUNT = 45;
 const std::string ALLOWLIST[ALLOW_COUNT] = {
     "apple.co", "paypal.me", "youtu.be", "amzn.to", "fb.me", "g.co",
     "amazon.co.uk", "googleapis.com", "googleusercontent.com",
@@ -28,7 +29,8 @@ const std::string ALLOWLIST[ALLOW_COUNT] = {
     "amazon-adsystem.com", "facebook.net", "amazon.jobs", "aboutamazon.com",
     "thinkwithgoogle.com", "withgoogle.com", "googleplex.com",
     "microsoftedge.com", "facebook.design", "paypal-status.com",
-    "sharepoint.com", "github.io", "blogspot.com", "firebaseapp.com", "web.app"
+    "sharepoint.com", "github.io", "blogspot.com", "firebaseapp.com", "web.app",
+    "applebank.com", "applecare.com"
 };
 
 // Brand pages on shared hosting that the brands really run.
@@ -109,6 +111,10 @@ std::string extractHost(const std::string& url, bool& hasUserInfo) {
     size_t at = s.rfind('@');
     hasUserInfo = at != std::string::npos;
     if (hasUserInfo) s = s.substr(at + 1);
+    if (!s.empty() && s[0] == '[') {                // [::1]:8080
+        size_t close = s.find(']');
+        return close == std::string::npos ? s : s.substr(0, close + 1);
+    }
     size_t port = s.find(':');
     if (port != std::string::npos) s = s.substr(0, port);
     if (s.compare(0, 4, "www.") == 0) s = s.substr(4);
@@ -235,11 +241,11 @@ bool pieceNamesBrand(const std::string& piece, const std::string& label) {
         return piece.size() > label.size() && piece.find(label) != std::string::npos;
     // short names (apple, hbl): only with scam words around them, so
     // pineapple or applebees do not match
-    if (piece.size() > label.size() && piece.compare(0, label.size(), label) == 0 &&
-        gluedWords(piece.substr(label.size()), 2)) return true;
-    if (piece.size() > label.size() &&
-        piece.compare(piece.size() - label.size(), label.size(), label) == 0 &&
-        gluedWords(piece.substr(0, piece.size() - label.size()), 2)) return true;
+    // (my + apple + id: words may be on both sides)
+    for (size_t at = piece.find(label); at != std::string::npos; at = piece.find(label, at + 1)) {
+        if (gluedWords(piece.substr(0, at), 2) &&
+            gluedWords(piece.substr(at + label.size()), 2)) return true;
+    }
     return false;
 }
 
@@ -317,6 +323,14 @@ std::string lookalikeOf(const std::string& host) {
             closest = BRANDS[i];
         }
     }
+    // a 3-letter brand (hbl) is one letter away from many real sites
+    // (hbo.com, abl.com): only digit-for-letter tricks (hb1.com) count
+    if (labelOf(closest).size() <= 3) {
+        std::string glyphs = norm;                 // hbI.com, hb1.com: I and 1 look like l
+        for (size_t i = 0; i < glyphs.size(); ++i)
+            if (glyphs[i] == 'i') glyphs[i] = 'l';
+        if (glyphs != closest) return "";
+    }
     int allowed = labelOf(closest).size() <= 5 ? 1 : 2;
     if (closestDistance >= 1 && closestDistance <= allowed) return closest;
     return "";
@@ -347,18 +361,42 @@ std::string brandDomain(const std::string& label) {
 namespace {
 // Endings a bare word.word must have to count as a link, so file names
 // (invoice.pdf, readme.md) and abbreviations (e.g.) are not taken as links.
-const int BARE_TLD_COUNT = 44;
+const int BARE_TLD_COUNT = 66;
 const char* BARE_TLDS[BARE_TLD_COUNT] = {
     "com", "net", "org", "info", "biz", "xyz", "top", "site", "online", "live",
     "app", "io", "co", "me", "us", "uk", "pk", "in", "ru", "cn", "tk", "ml",
     "ga", "cf", "gq", "shop", "store", "link", "click", "club", "vip", "icu",
-    "buzz", "cc", "ly", "ws", "pw", "su", "de", "ae", "sa", "ng", "website", "page"
+    "buzz", "cc", "ly", "ws", "pw", "su", "de", "ae", "sa", "ng", "website", "page",
+    "support", "help", "cfd", "sbs", "rest", "bond", "today", "world", "best",
+    "lol", "monster", "quest", "life", "fun", "space", "tech", "cloud", "digital",
+    "services", "center", "pro", "mobi"
 };
+
+// Punctuation that ends a link in running text: curly quotes, dashes,
+// ellipsis, guillemets, CJK and Urdu full stops, Arabic comma (UTF-8).
+const int BREAK_COUNT = 13;
+const char* BREAKS[BREAK_COUNT] = {
+    "\xE2\x80\x9C", "\xE2\x80\x9D", "\xE2\x80\x98", "\xE2\x80\x99", "\xE2\x80\x93",
+    "\xE2\x80\x94", "\xE2\x80\xA6", "\xC2\xAB", "\xC2\xBB", "\xE3\x80\x82",
+    "\xDB\x94", "\xD8\x8C", "\xEF\xBC\x8C"
+};
+
+size_t breakAt(const std::string& text, size_t i) {
+    for (int k = 0; k < BREAK_COUNT; ++k) {
+        size_t n = std::strlen(BREAKS[k]);
+        if (text.compare(i, n, BREAKS[k]) == 0) return n;
+    }
+    return 0;
+}
+
+bool asciiSeparator(char c) {
+    return std::strchr(" \t\r\n\f<>()[]{}\"'`|", c) != 0 && c != '\0';
+}
 
 bool bareDomain(const std::string& token) {
     size_t hostEnd = token.find_first_of("/?#:");
     std::string host = token.substr(0, hostEnd);
-    if (host.empty() || token.find('@') != std::string::npos) return false;
+    if (host.empty() || host.find('@') != std::string::npos) return false;
     size_t lastDot = host.rfind('.');
     if (lastDot == std::string::npos || lastDot == 0 || lastDot + 1 >= host.size()) return false;
     for (size_t i = 0; i < host.size(); ++i) {
@@ -375,16 +413,34 @@ bool bareDomain(const std::string& token) {
 }
 
 std::string nextLink(const std::string& text, const std::string& lowered, size_t& position) {
-    const char* separators = " \t\r\n<>()[]\"'";
     while (position != std::string::npos && position < lowered.size()) {
-        size_t start = lowered.find_first_not_of(separators, position);
-        if (start == std::string::npos) break;
-        size_t end = lowered.find_first_of(separators, start);
-        if (end == std::string::npos) end = lowered.size();
+        size_t start = position;
+        while (start < lowered.size()) {
+            size_t n = breakAt(lowered, start);
+            if (n) { start += n; continue; }
+            if (asciiSeparator(lowered[start])) { ++start; continue; }
+            break;
+        }
+        if (start >= lowered.size()) break;
+        size_t end = start;
+        while (end < lowered.size() && !asciiSeparator(lowered[end]) && !breakAt(lowered, end)) ++end;
         position = end;
         std::string token = lowered.substr(start, end - start);
-        while (!token.empty() && std::string(".,;:!?").find(token[token.size() - 1]) != std::string::npos)
+        // HTML entities glued to a link in pasted text: www.amazon.com&nbsp;
+        const char* entities[] = {"&nbsp;", "&lt;", "&gt;", "&quot;", "&#"};
+        for (int k = 0; k < 5; ++k) {
+            size_t entity = token.find(entities[k]);
+            if (entity != std::string::npos && entity > 0) {
+                token.erase(entity);
+                position = start + entity;
+            }
+        }
+        // WhatsApp-style *bold* _italic_ ~strike~ around a link
+        while (!token.empty() && std::string(".,;:!?_*~").find(token[token.size() - 1]) != std::string::npos)
             token.erase(token.size() - 1);
+        size_t lead = 0;
+        while (lead < token.size() && (token[lead] == '_' || token[lead] == '*' || token[lead] == '~')) ++lead;
+        if (lead) { token = token.substr(lead); start += lead; }
         size_t offset = std::string::npos;
         size_t http = token.find("http://");
         size_t https = token.find("https://");
@@ -398,20 +454,39 @@ std::string nextLink(const std::string& text, const std::string& lowered, size_t
                 offset = www;
         }
         if (offset == std::string::npos) {
-            // href=paypa1.com, href=//paypa1.com, href=https:paypa1.com, or
-            // the token itself; browsers open all of these
-            size_t eq = token.rfind('=');
-            size_t at = eq == std::string::npos ? 0 : eq + 1;
+            // href=paypa1.com, link:paypa1.com, href=//paypa1.com,
+            // href=https:paypa1.com, or the token itself
+            size_t at = 0;
+            size_t eq = token.find_last_of("=", token.find_first_of("/?#") == std::string::npos
+                                                   ? std::string::npos : token.find_first_of("/?#"));
+            if (eq != std::string::npos) at = eq + 1;
             if (token.compare(at, 6, "https:") == 0) at += 6;
             else if (token.compare(at, 5, "http:") == 0) at += 5;
+            else {
+                size_t colon = token.find(':', at);
+                size_t slash = token.find_first_of("/?#", at);
+                if (colon != std::string::npos && (slash == std::string::npos || colon < slash) &&
+                    !bareDomain(token.substr(at)))
+                    at = colon + 1;                       // Link:paypa1.com
+            }
             while (at < token.size() && (token[at] == '/' || token[at] == '\\')) ++at;
-            if (at < token.size() && bareDomain(token.substr(at))) offset = at;
+            std::string tail = token.substr(at);
+            size_t comma = tail.find(',');                 // paypa1.com,then
+            if (comma != std::string::npos && tail.find_first_of("/?#") > comma) {
+                token = token.substr(0, at + comma);
+                tail = tail.substr(0, comma);
+            }
+            if (at < token.size() && bareDomain(tail)) offset = at;
         }
         if (offset == std::string::npos || offset >= token.size()) continue;
         return text.substr(start + offset, token.size() - offset);
     }
     position = std::string::npos;
     return "";
+}
+
+bool looksLikeDomain(const std::string& text) {
+    return bareDomain(lower(text));
 }
 
 }

@@ -217,6 +217,26 @@ int main() {
           "URL trusts brand subdomain");
 
     MessageDetector message;
+    {
+        // links next to Unicode punctuation, entities and chat formatting
+        const char* genuine[] = {
+            "The site is \xE2\x80\x9Chttps://www.google.com\xE2\x80\x9D as usual.",
+            "Check www.amazon.com\xE2\x80\x99s return policy",
+            "Open https://www.paypal.com\xE2\x80\x94it is quick.",
+            "See https://www.google.com&nbsp; now", "Watch it on hbo.com tonight",
+            "Download report_v2.final.pdf from the shared drive", "email: sara.khan@gmail.com thanks",
+            "Version 10.0.19045.3803 installed", "Server at http://192.168.1.1"
+        };
+        for (int i = 0; i < 9; ++i)
+            CHECK(message.analyze(genuine[i]).score == 0, std::string("genuine message is clean: ") + genuine[i]);
+        const char* tricks[] = {
+            "Visit *paypa1.com* now", "Link:paypa1.com", "Visit paypa1.com,then login",
+            "Visit \xE2\x80\x9Cpaypa1.com\xE2\x80\x9D", "Visit paypa1.com/login?u=ali@gmail.com now",
+            "Visit paypal-verify.support now", "Visit myappleid.com now"
+        };
+        for (int i = 0; i < 7; ++i)
+            CHECK(message.analyze(tricks[i]).score >= 4, std::string("link trick is at least Medium: ") + tricks[i]);
+    }
     AnalysisResult messageResult =
         message.analyze("Urgent action required: verify your account at "
                         "http://fiverr-orders-payment.pro");

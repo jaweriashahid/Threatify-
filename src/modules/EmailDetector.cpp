@@ -116,6 +116,51 @@ void appendUtf8(std::string& output, unsigned long code) {
     }
 }
 
+// Decodes &amp; &lt; &gt; &nbsp; &quot; &#39; and numeric entities, keeping
+// tags. Browsers decode these in href values, so links are read after it.
+std::string decodeEntities(const std::string& html) {
+    std::string lowered = lower(html);
+    std::string output;
+    size_t i = 0;
+    while (i < html.size()) {
+        if (html[i] == '&') {
+            const char* names[] = {"&amp;", "&lt;", "&gt;", "&nbsp;", "&quot;", "&#39;", "&apos;"};
+            const char values[] = {'&', '<', '>', ' ', '"', '\'', '\''};
+            bool matched = false;
+            for (int k = 0; k < 7; ++k) {
+                std::string name = names[k];
+                if (lowered.compare(i, name.size(), name) == 0) {
+                    output += values[k];
+                    i += name.size();
+                    matched = true;
+                    break;
+                }
+            }
+            if (matched) continue;
+            if (i + 2 < html.size() && html[i + 1] == '#') {
+                bool hex = html[i + 2] == 'x' || html[i + 2] == 'X';
+                size_t digits = i + (hex ? 3 : 2);
+                size_t end = digits;
+                while (end < html.size() && end - digits <= 7 &&
+                       std::isxdigit(static_cast<unsigned char>(html[end]))) ++end;
+                if (end > digits) {
+                    std::string number = html.substr(digits, end - digits);
+                    char* endPointer = 0;
+                    unsigned long code = std::strtoul(number.c_str(), &endPointer, hex ? 16 : 10);
+                    if (endPointer && *endPointer == '\0' && code > 0 && code <= 0x10FFFF) {
+                        if (code == 0xA0) code = ' ';
+                        appendUtf8(output, code);
+                        i = end < html.size() && html[end] == ';' ? end + 1 : end;
+                        continue;
+                    }
+                }
+            }
+        }
+        output += html[i++];
+    }
+    return output;
+}
+
 std::string stripHtml(const std::string& html) {
     std::string lowered = lower(html);
     std::string output;
@@ -348,6 +393,10 @@ void addAttachment(ParsedEmail& email, const std::string& name) {
     if (name.empty()) return;
     ++email.attachmentsSeen;
     std::string clean = lower(decodeEncodedWords(name));
+    // Windows drops trailing dots and spaces when saving: "invoice.exe. "
+    while (!clean.empty() && (clean[clean.size() - 1] == '.' || clean[clean.size() - 1] == ' '))
+        clean.erase(clean.size() - 1);
+    if (clean.empty()) clean = "(unnamed)";
     if (email.attachmentCount < ParsedEmail::MAX_ATTACHMENTS) {
         email.attachments[email.attachmentCount++] = clean;
         return;
@@ -419,49 +468,95 @@ void parsePart(const std::string& raw, ParsedEmail& email, int depth) {
     parseBody(body, headers, count, email, depth);
 }
 
+namespace {
+// End of the tag that starts at position: the first '>' outside quotes.
+size_t tagEndOf(const std::string& html, size_t position) {
+    char quote = 0;
+    for (size_t i = position; i < html.size(); ++i) {
+        char c = html[i];
+        if (quote) { if (c == quote) quote = 0; }
+        else if (c == '"' || c == '\'') quote = c;
+        else if (c == '>') return i;
+    }
+    return std::string::npos;
+}
+
+// The value of one attribute in a tag, read the way browsers do:
+// any whitespace or '/' between attributes, spaces around '=', quotes.
+std::string attributeOf(const std::string& tag, const std::string& wanted) {
+    size_t i = 0;
+    while (i < tag.size() && !std::isspace(static_cast<unsigned char>(tag[i])) && tag[i] != '/') ++i; // tag name
+    while (i < tag.size()) {
+        while (i < tag.size() && (std::isspace(static_cast<unsigned char>(tag[i])) || tag[i] == '/')) ++i;
+        size_t nameStart = i;
+        while (i < tag.size() && !std::isspace(static_cast<unsigned char>(tag[i])) && tag[i] != '=' && tag[i] != '/') ++i;
+        std::string name = lower(tag.substr(nameStart, i - nameStart));
+        while (i < tag.size() && std::isspace(static_cast<unsigned char>(tag[i]))) ++i;
+        std::string value;
+        if (i < tag.size() && tag[i] == '=') {
+            ++i;
+            while (i < tag.size() && std::isspace(static_cast<unsigned char>(tag[i]))) ++i;
+            if (i < tag.size() && (tag[i] == '"' || tag[i] == '\'')) {
+                char quote = tag[i++];
+                size_t end = tag.find(quote, i);
+                if (end == std::string::npos) end = tag.size();
+                value = tag.substr(i, end - i);
+                i = end + 1;
+            } else {
+                size_t start = i;
+                while (i < tag.size() && !std::isspace(static_cast<unsigned char>(tag[i]))) ++i;
+                value = tag.substr(start, i - start);
+            }
+        }
+        if (name == wanted) return trim(value);
+        if (name.empty() && i < tag.size()) ++i;
+    }
+    return "";
+}
+
+// Text of an element with the tags removed and nothing put in their place,
+// so <span>www.</span><span>paypal.com</span> reads as www.paypal.com.
+std::string textWithoutTags(const std::string& html) {
+    std::string out;
+    size_t i = 0;
+    while (i < html.size()) {
+        if (html[i] == '<') {
+            size_t end = tagEndOf(html, i);
+            if (end == std::string::npos) break;
+            i = end + 1;
+            continue;
+        }
+        out += html[i++];
+    }
+    return trim(stripHtml(out));
+}
+}
+
 // Finds <a href="X">text</a> where the text looks like a domain that is
 // different from the real destination. Returns "shown -> real" or "".
 std::string linkTextMismatch(const std::string& html) {
     std::string lowered = lower(html);
     size_t position = 0;
     while ((position = lowered.find("<a", position)) != std::string::npos) {
-        // only <a ...>, not <abbr> or <article>
+        // only <a ...> or <a/...>, not <abbr> or <article>
         if (position + 2 >= lowered.size() ||
-            std::string(" \t\r\n").find(lowered[position + 2]) == std::string::npos) {
+            std::string(" \t\r\n\f/").find(lowered[position + 2]) == std::string::npos) {
             position += 2;
             continue;
         }
-        size_t tagEnd = lowered.find('>', position);
+        size_t tagEnd = tagEndOf(html, position);
         if (tagEnd == std::string::npos) break;
-        std::string tag = html.substr(position, tagEnd - position);
-        // href = "x" is valid HTML too: drop spaces around '='
-        std::string compact;
-        for (size_t k = 0; k < tag.size(); ++k) {
-            if (tag[k] == '=') {
-                while (!compact.empty() && (compact[compact.size() - 1] == ' ' ||
-                       compact[compact.size() - 1] == '\t' || compact[compact.size() - 1] == '\n' ||
-                       compact[compact.size() - 1] == '\r'))
-                    compact.erase(compact.size() - 1);
-                compact += '=';
-                while (k + 1 < tag.size() && (tag[k + 1] == ' ' || tag[k + 1] == '\t' ||
-                       tag[k + 1] == '\n' || tag[k + 1] == '\r'))
-                    ++k;
-            } else {
-                compact += tag[k];
-            }
-        }
-        tag = compact;
-        std::string href = headerParam(" " + tag.substr(2), "href");
+        std::string href = decodeEntities(attributeOf(html.substr(position + 1, tagEnd - position - 1), "href"));
         if (href.empty()) {            // <a name=x>: look inside it, not past it
             position = tagEnd + 1;
             continue;
         }
-        size_t close = lowered.find("</a>", tagEnd);
+        size_t close = lowered.find("</a", tagEnd);
         size_t nextAnchor = lowered.find("<a ", tagEnd);
         if (close == std::string::npos) close = nextAnchor;
         else if (nextAnchor != std::string::npos && nextAnchor < close) close = nextAnchor;
         if (close == std::string::npos) close = lowered.size();
-        std::string shown = trim(stripHtml(html.substr(tagEnd + 1, close - tagEnd - 1)));
+        std::string shown = textWithoutTags(html.substr(tagEnd + 1, close - tagEnd - 1));
         position = close;
         if (shown.empty() || shown.find(' ') != std::string::npos)
             continue;
@@ -589,8 +684,10 @@ AnalysisResult EmailDetector::analyze(const std::string& input) const {
             addIndicator(result, "double extension attachment: " + name);
         }
         if (attachments::isRisky(name) && attachmentPoints < 6) {
-            result.score += 3;
-            attachmentPoints += 3;
+            // the first program or script attachment alone is Medium
+            int points = attachmentPoints == 0 ? 4 : 2;
+            result.score += points;
+            attachmentPoints += points;
             addIndicator(result, "risky attachment: " + name);
         }
     }
@@ -636,7 +733,7 @@ AnalysisResult EmailDetector::analyze(const std::string& input) const {
     // 8. Every link (href values and plain-text links) through the URL check
     // links keep their case: exact blocklist entries (Google Forms, short
     // links) have case-sensitive paths
-    std::string linkSource = email.plainText + " " + email.htmlText;
+    std::string linkSource = email.plainText + " " + decodeEntities(email.htmlText);
     for (size_t i = 0; i < linkSource.size(); ++i)
         if (linkSource[i] == '"' || linkSource[i] == '\'') linkSource[i] = ' ';
     std::string linkLower = lower(linkSource);

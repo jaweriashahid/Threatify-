@@ -180,6 +180,12 @@ async function analyzeImage(bytes, mimeType, options = {}) {
       }
     } else {
       indicators.push(`QR code contains text: ${qrText.slice(0, 120)}`);
+      // text with a link inside ("Verify: https://...") is checked as a message
+      const message = await checks.analyzeText("message", qrText, { save: false, mode: "off", private: options.private });
+      if (message.succeeded && message.ruleScore > 0) {
+        qrScore = message.ruleScore;
+        for (const item of message.indicators) indicators.push(`QR text: ${item}`);
+      }
     }
   }
 

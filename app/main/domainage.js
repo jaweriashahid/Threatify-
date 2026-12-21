@@ -47,7 +47,8 @@ function saveCache() {
 }
 
 function hostOf(url) {
-  let value = String(url || "").trim().toLowerCase();
+  // browsers read a backslash in a web address as '/'
+  let value = String(url || "").trim().toLowerCase().replace(/\\/g, "/");
   value = value.replace(/^[a-z][a-z0-9+.-]*:\/\//, "");
   value = value.split(/[/?#]/)[0];
   value = value.slice(value.lastIndexOf("@") + 1).split(":")[0];

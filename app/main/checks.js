@@ -12,9 +12,15 @@ function init(engineRef, storeRef) {
   store = storeRef;
 }
 
-const LINK_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<>"'()]+/gi;
+// http(s) and www. links, and bare domains with a common ending
+// (paypa1-login.xyz/login), like the engine's link finder.
+const BARE_ENDINGS = "com|net|org|info|biz|xyz|top|site|online|live|app|io|co|me|us|uk|pk|in|ru|cn|tk|ml|ga|cf|gq|shop|store|link|click|club|vip|icu|buzz|cc|ly|ws|pw|su|de|ae|sa|ng|website|page|support|help|cfd|sbs|rest|bond|today|world|best|lol|monster|quest|life|fun|space|tech|cloud|digital|services|center|pro|mobi";
+const LINK_PATTERN = new RegExp(
+  `(?:\\bhttps?:\\/\\/|\\bwww\\.)[^\\s<>"'()\u201c\u201d\u2018\u2019]+|(?<![@\\w.-])[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:${BARE_ENDINGS})(?![\\w-])(?:\\/[^\\s<>"'()\u201c\u201d\u2018\u2019]*)?`,
+  "gi");
+const MAX_AGE_LOOKUPS = 8;
 
-function linksIn(text, limit = 3) {
+function linksIn(text, limit = MAX_AGE_LOOKUPS) {
   const seen = new Set();
   const links = [];
   for (const match of String(text).matchAll(LINK_PATTERN)) {
@@ -30,7 +36,14 @@ function linksIn(text, limit = 3) {
 
 // Adds domain-age points for the URL itself or the links in the text.
 async function addDomainAge(moduleName, input, rule, options = {}) {
-  const links = moduleName === "url" ? [input] : linksIn(input);
+  // for email: the decoded text first (base64 bodies), then the raw body
+  // for href values; the headers are skipped so their links don't count
+  let source = input;
+  if (moduleName === "email") {
+    const blank = input.search(/\r?\n\r?\n/);
+    source = `${rule.bodyText || ""} ${blank >= 0 ? input.slice(blank) : ""}`;
+  }
+  const links = moduleName === "url" ? [input] : linksIn(source);
   let points = 0;
   const indicators = [];
   const results = await Promise.all(links.map((link) => domainAge.assess(link, { useCloud: !options.private }).catch(() => null)));

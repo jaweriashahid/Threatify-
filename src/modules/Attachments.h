@@ -16,9 +16,12 @@ inline bool hasExtension(const std::string& name, const std::string& extension) 
 inline bool isRisky(const std::string& name) {
     const char* extensions[] = {
         ".exe", ".scr", ".bat", ".cmd", ".vbs", ".js", ".ps1", ".html",
-        ".htm", ".iso", ".img", ".lnk", ".hta", ".msi", ".jar"
+        ".htm", ".iso", ".img", ".lnk", ".hta", ".msi", ".jar",
+        // SVG and OneNote files are used to deliver phishing pages and scripts
+        ".svg", ".one", ".wsf", ".shtml", ".xhtml", ".vbe", ".jse", ".cpl",
+        ".pif", ".reg", ".chm", ".mht", ".vhd", ".vhdx", ".xll", ".appx", ".msix"
     };
-    for (int i = 0; i < 15; ++i)
+    for (int i = 0; i < 32; ++i)
         if (hasExtension(name, extensions[i])) return true;
     return false;
 }

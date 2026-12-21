@@ -41,6 +41,9 @@ std::string brandDomain(const std::string& label);
 // length; the link is returned with its original case.
 std::string nextLink(const std::string& text, const std::string& lowered, size_t& position);
 
+// True for word.word with a common domain ending (paypa1.com/login).
+bool looksLikeDomain(const std::string& text);
+
 }
 
 #endif

@@ -1,5 +1,7 @@
 #include "MessageDetector.h"
 
+#include "../core/HashMap.h"
+
 #include "Phrases.h"
 #include "URLDetector.h"
 #include "UrlTools.h"
@@ -43,9 +45,17 @@ AnalysisResult MessageDetector::analyze(const std::string& input) const {
     for (size_t i = 0; i < original.size(); ++i)
         if (original[i] == '\n' || original[i] == '\r' || original[i] == '\t') original[i] = ' ';
     size_t position = 0;
+    HashMap seenLinks(256);          // each different link once, at most 5000
+    int checked = 0;
     while (position != std::string::npos) {
         std::string link = urltools::nextLink(original, text, position);
         if (link.empty()) break;
+        if (!seenLinks.insert(link, 1)) continue;
+        if (++checked > 5000) {
+            result.score += 4;
+            addIndicator(result, "more than 5000 different links; the rest were not checked");
+            break;
+        }
         AnalysisResult url = urlDetector.analyze(link);
         if (url.succeeded && url.score > highestUrlScore) {
             highestUrlScore = url.score;
