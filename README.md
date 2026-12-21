@@ -38,6 +38,23 @@ npm run dev        # opens the desktop app
 
 Closing the window keeps THREATIFY in the tray; use the tray menu's Quit.
 
+### New PC: `npm run setup`
+
+The secrets are not in the repository. `npm run setup` asks for a Supabase
+personal access token (make one at supabase.com/dashboard/account/tokens,
+or set `SUPABASE_ACCESS_TOKEN`), finds the project named THREATIFY and
+writes `threatify.conf` (project URL and publishable key) and `.env`
+(the Gemini key, kept in the project's Supabase Vault as
+`threatify_gemini_api_key`). It also saves the Gemini key as the Windows
+user variable `THREATIFY_GEMINI_API_KEY` for the app (`--no-user-env`
+skips that). The token is not saved, nothing secret is printed, and
+existing files are kept unless `--force` is given. A token can manage
+every project in the account: revoke it after setup if it was made for
+this.
+
+To change the stored Gemini key, run in the Supabase SQL editor:
+`select vault.update_secret((select id from vault.secrets where name = 'threatify_gemini_api_key'), 'NEW-KEY');`
+
 ### Gemini key
 
 Settings → *Gemini API key*: paste a free key from aistudio.google.com.
